@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS telegram_groups (
   -- 開始收款日期（錨點）。跟 billing_cycle_type 一起決定往後的收款週期，
   -- 取代舊的「每月第 X 號」欄位——那個概念只適用月費，套用到半年/年費上會矛盾。
   start_date TEXT,
-  billing_cycle_type TEXT DEFAULT 'biannual',
+  billing_cycle_type TEXT DEFAULT 'biannually',
   -- 這個 Telegram 群組實際聊天室的 chat_id（管理員手動輸入，例如把 bot 加進群組後
   -- 用 @userinfobot 查到的數字）。設定後繳費提醒會直接發到群組裡，
   -- 不用每個成員都個別綁定 bot 私訊。

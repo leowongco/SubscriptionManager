@@ -46,6 +46,11 @@ accountsRouter.post('/', (req, res) => {
   const body = req.body || {};
   const id = body.id || newId();
 
+  if (typeof body.apple_id !== 'string' || !body.apple_id.trim()) {
+    return res.status(400).json({ error: '請輸入帳號名稱' });
+  }
+  const appleId = body.apple_id.trim();
+
   if (body.currency && !VALID_CURRENCIES.includes(body.currency)) {
     return res.status(400).json({ error: 'Invalid currency code' });
   }
@@ -58,13 +63,13 @@ accountsRouter.post('/', (req, res) => {
 
   db.prepare(
     'INSERT INTO accounts (id, apple_id, account_type, balance, currency, last_sync_date) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(id, body.apple_id, accountType, body.balance || 0, body.currency || 'HKD', new Date().toISOString());
+  ).run(id, appleId, accountType, body.balance || 0, body.currency || 'HKD', new Date().toISOString());
 
   logAudit({
     actionType: 'account_create',
     entityType: 'account',
     entityId: id,
-    newValue: { apple_id: body.apple_id, account_type: accountType, balance: body.balance || 0 },
+    newValue: { apple_id: appleId, account_type: accountType, balance: body.balance || 0 },
     reason: 'Account created',
     ipAddress: getClientIP(req),
     userAgent: getUserAgent(req),
@@ -124,6 +129,11 @@ accountsRouter.delete('/', (req, res) => {
   const subscriptionCount = (db.prepare('SELECT COUNT(*) as c FROM subscriptions WHERE account_id = ?').get(id) as any).c;
   if (subscriptionCount > 0) {
     return res.status(400).json({ error: `無法刪除帳號，仍有 ${subscriptionCount} 筆訂閱關聯到此帳號，請先移除訂閱。` });
+  }
+
+  const paymentCount = (db.prepare('SELECT COUNT(*) as c FROM member_payments WHERE account_id = ?').get(id) as any).c;
+  if (paymentCount > 0) {
+    return res.status(400).json({ error: `無法刪除此帳號，仍有 ${paymentCount} 筆群組收款紀錄關聯，請先刪除對應帳單週期` });
   }
 
   const tx = db.transaction(() => {

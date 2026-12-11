@@ -35,7 +35,16 @@ telegramGroupsRouter.get('/', (req, res) => {
     ).all(groupId) as any[];
 
     const enrichedCycles = billingCycles.map((cycle) => {
-      const memberPayments = db.prepare('SELECT * FROM member_payments WHERE billing_cycle_id = ?').all(cycle.id);
+      const rows = db.prepare(`
+        SELECT mp.*, m.email as member_email, m.memo as member_memo
+        FROM member_payments mp
+        LEFT JOIN members m ON mp.member_id = m.id
+        WHERE mp.billing_cycle_id = ?
+      `).all(cycle.id) as any[];
+      const memberPayments = rows.map((mp) => ({
+        ...mp,
+        member: mp.member_id ? { id: mp.member_id, email: mp.member_email, memo: mp.member_memo } : undefined,
+      }));
       return { ...cycle, member_payments: memberPayments };
     });
 
@@ -60,8 +69,38 @@ telegramGroupsRouter.get('/', (req, res) => {
   }
   query += ' GROUP BY tg.id ORDER BY tg.created_at DESC';
 
-  const results = db.prepare(query).all(...params);
-  res.json(results);
+  const results = db.prepare(query).all(...params) as any[];
+
+  const activeCycleRows = db.prepare(`
+    SELECT bc.id, bc.telegram_group_id, bc.amount_per_member,
+           COUNT(mp.id) as total_members,
+           COALESCE(SUM(CASE WHEN mp.paid = 1 THEN 1 ELSE 0 END), 0) as paid_members
+    FROM billing_cycles bc
+    LEFT JOIN member_payments mp ON bc.id = mp.billing_cycle_id
+    WHERE bc.status = 'active'
+    GROUP BY bc.id
+    ORDER BY bc.created_at DESC, bc.rowid DESC
+  `).all() as any[];
+
+  const activeCycleByGroup: Record<string, any> = {};
+  for (const row of activeCycleRows) {
+    if (!activeCycleByGroup[row.telegram_group_id]) {
+      activeCycleByGroup[row.telegram_group_id] = row;
+    }
+  }
+
+  const enrichedResults = results.map((group) => {
+    const active = activeCycleByGroup[group.id];
+    return {
+      ...group,
+      active_cycle_id: active ? active.id : null,
+      paid_members: active ? Number(active.paid_members) : 0,
+      total_members: active ? Number(active.total_members) : 0,
+      active_cycle_amount: active ? (active.amount_per_member ?? null) : null,
+    };
+  });
+
+  res.json(enrichedResults);
 });
 
 telegramGroupsRouter.post('/', (req, res) => {
@@ -113,13 +152,13 @@ telegramGroupsRouter.put('/', (req, res) => {
     WHERE id = ?
   `).run(
     body.name || existingGroup.name,
-    body.telegram_link || existingGroup.telegram_link,
+    body.telegram_link !== undefined ? (body.telegram_link || null) : existingGroup.telegram_link,
     body.start_date || existingGroup.start_date,
     body.billing_cycle_type || existingGroup.billing_cycle_type,
     // chat_id 用 !== undefined 判斷（而不是跟其他欄位一樣用 ||），
     // 這樣才能把已設定的 chat_id 清空（例如 bot 被踢出群組後要解除）。
     body.chat_id !== undefined ? (body.chat_id || null) : existingGroup.chat_id,
-    body.notes || existingGroup.notes,
+    body.notes !== undefined ? (body.notes || null) : existingGroup.notes,
     id
   );
 

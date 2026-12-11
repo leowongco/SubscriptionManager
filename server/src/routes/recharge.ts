@@ -35,6 +35,17 @@ function logBalanceAdjustment(
   `).run('adj_' + newId(), accountId, oldBalance, newBalance, adjustmentAmount, reason, operator, new Date().toISOString());
 }
 
+function parsePositiveAmount(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 ? raw : null;
+  }
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
+  return null;
+}
+
 rechargeRouter.post('/', (req, res) => {
   const body = req.body;
 
@@ -60,11 +71,19 @@ rechargeRouter.post('/', (req, res) => {
       reason: reason || 'Batch recharge',
     }));
   } else {
-    return res.status(400).send('Invalid payload: expected an array or batch recharge object');
+    return res.status(400).json({ error: 'Invalid payload: expected an array or batch recharge object' });
   }
 
   if (rechargeItems.length === 0) {
-    return res.status(400).send('No recharge items provided');
+    return res.status(400).json({ error: 'No recharge items provided' });
+  }
+
+  for (const item of rechargeItems) {
+    const validAmount = parsePositiveAmount(item.amount);
+    if (validAmount === null) {
+      return res.status(400).json({ error: '儲值金額必須是大於 0 的有效數字' });
+    }
+    item.amount = validAmount;
   }
 
   // 一批加值裡的帳號必須全部屬於同一個地區（貨幣），否則同一個 amount 套用到不同貨幣的帳號上會產生錯誤的金額。
@@ -90,7 +109,7 @@ rechargeRouter.post('/', (req, res) => {
     const { account_id, amount, memo, reason, operator: itemOperator } = item;
     const effectiveOperator = itemOperator || operator;
 
-    if (!account_id || !amount || amount <= 0) {
+    if (!account_id || typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
       const accountInfo = db.prepare('SELECT apple_id FROM accounts WHERE id = ?').get(account_id) as any;
       results.push({
         account_id,
