@@ -1,125 +1,102 @@
-import { useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import useSWR from 'swr';
-import { api } from '@/lib/api';
-import {
-  Box,
-  VStack,
-  HStack,
-  Text,
-  Input,
-  Button,
-  Badge,
-  Icon,
-  Spinner,
-  Flex,
-  Table,
-  EmptyState,
-} from '@chakra-ui/react';
-import {
-  CreditCard,
-  History as HistoryIcon,
-  Filter,
-  ChevronLeft,
-  ChevronRight,
-  AlertCircle,
-} from 'lucide-react';
+import { format } from 'date-fns';
+import { ChevronLeft, ChevronRight, CreditCard, History as HistoryIcon } from 'lucide-react';
+import { Badge } from '@appica/ui-react/badge';
+import { Button } from '@appica/ui-react/button';
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@appica/ui-react/card';
+import { Field, FieldLabel } from '@appica/ui-react/field';
+import { Input } from '@appica/ui-react/input';
+import { Loader } from '@appica/ui-react/loader';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@appica/ui-react/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@appica/ui-react/table';
+import { Textarea } from '@appica/ui-react/textarea';
 import AccountSelector from '@/components/recharge/AccountSelector';
 import RechargePreview from '@/components/recharge/RechargePreview';
 import RechargeProgress from '@/components/recharge/RechargeProgress';
-import { toaster } from '@/components/ui/toaster';
-import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from '@/components/ui/select';
-import type { RechargeAccount, RechargePreview as RechargePreviewType, RechargeProgress as RechargeProgressType } from '@/types/recharge';
-import { format } from 'date-fns';
+import { useAuth } from '@/context/AuthContext';
+import type { AccountType } from '@/lib/accountType';
+import { api, type HistoryRecord } from '@/lib/api';
+import { REGION_NAMES, formatCurrency } from '@/lib/currency';
+import { notify } from '@/lib/toast';
+import type { BatchRechargeResponse, RechargeAccount, RechargePreview as RechargePreviewType, RechargeProgress as RechargeProgressType } from '@/types/recharge';
+
+interface ApiAccountItem {
+  id: string;
+  apple_id: string | null;
+  account_type?: AccountType;
+  balance?: number;
+  currency?: string | null;
+  subscriptions?: Array<{ telegram_group_id?: string | null; telegram_group_name?: string | null }>;
+}
+
+const ALL_SENTINEL = '__all__';
+const ITEMS_PER_PAGE = 10;
+const CURRENCY_FILTER_ITEMS: Record<string, string> = {
+  [ALL_SENTINEL]: '全部地區幣別',
+  ...Object.fromEntries(Object.entries(REGION_NAMES).map(([code, name]) => [code, `${name}（${code}）`])),
+};
+const HISTORY_TYPE_META: Record<HistoryRecord['type'], { label: string; variant: 'success' | 'info' | 'warning' }> = {
+  recharge: { label: '禮品卡加值', variant: 'success' },
+  deduction: { label: '自動扣款', variant: 'info' },
+  adjustment: { label: '人工調帳', variant: 'warning' },
+};
 
 export default function Recharge() {
-  const { data: accounts, isLoading: accountsLoading } = useSWR<any[]>('accounts', api.getAccounts);
-  const { data: telegramGroups } = useSWR<any[]>('telegram-groups', api.getTelegramGroups);
-  const { data: history, mutate: mutateHistory } = useSWR<any[]>('history', api.getHistory);
+  const { username } = useAuth();
+  const { data: accounts, isLoading: accountsLoading, mutate: mutateAccounts } = useSWR<ApiAccountItem[]>('accounts', api.getAccounts);
+  const { data: telegramGroups = [] } = useSWR<Array<{ id: string; name: string }>>('telegram-groups', api.getTelegramGroups);
+  const { data: history, mutate: mutateHistory } = useSWR<HistoryRecord[]>('history', () => api.getHistory());
 
-  // 篩選狀態
-  const [selectedGroupId, setSelectedGroupId] = useState<string>('');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [currencyFilter, setCurrencyFilter] = useState<string>('');
-
-  // 加值表單狀態
-  const [amount, setAmount] = useState<string>('');
-  const [reason, setReason] = useState<string>('');
-  const [operator, setOperator] = useState<string>('');
-  const [giftCard, setGiftCard] = useState<string>('');
-
-  // 選擇的帳號
+  const [selectedGroupId, setSelectedGroupId] = useState(ALL_SENTINEL);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [currencyFilter, setCurrencyFilter] = useState(ALL_SENTINEL);
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('禮品卡加值');
+  const [operatorInput, setOperatorInput] = useState<string | null>(null);
+  const [giftCard, setGiftCard] = useState('');
   const [selectedAccountIds, setSelectedAccountIds] = useState<string[]>([]);
-
-  // 預覽和進度狀態
   const [showPreview, setShowPreview] = useState(false);
   const [rechargeProgress, setRechargeProgress] = useState<RechargeProgressType | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-
-  // 歷史記錄分頁
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const operator = operatorInput ?? (username || '');
 
-  // 處理帳號數據，添加 Telegram Group 信息
+  const groupItems = useMemo(() => {
+    const map: Record<string, string> = { [ALL_SENTINEL]: '全部群組' };
+    for (const g of telegramGroups) map[g.id] = g.name;
+    return map;
+  }, [telegramGroups]);
+
+  // 一律取 account.currency 作為帳號鎖定幣別，不再誤讀旗下訂閱幣別
   const processedAccounts: RechargeAccount[] = useMemo(() => {
     if (!accounts) return [];
-    
     return accounts.map((acc) => {
-      // 查找帳號關聯的 Telegram Group
-      let telegramGroupId: string | null = null;
-      let telegramGroupName: string | null = null;
-      
-      if (acc.subscriptions && acc.subscriptions.length > 0) {
-        for (const sub of acc.subscriptions) {
-          if (sub.telegram_group_id) {
-            telegramGroupId = sub.telegram_group_id;
-            const group = telegramGroups?.find((g: any) => g.id === sub.telegram_group_id);
-            if (group) {
-              telegramGroupName = group.name;
-            }
-            break;
-          }
-        }
-      }
-      
+      const subWithGroup = acc.subscriptions?.find((s) => Boolean(s.telegram_group_id));
+      const tgId = subWithGroup?.telegram_group_id ?? null;
+      const tgName = subWithGroup?.telegram_group_name || (tgId ? telegramGroups.find((g) => g.id === tgId)?.name ?? null : null);
       return {
-        id: acc.id,
-        apple_id: acc.apple_id,
-        account_type: acc.account_type,
-        balance: acc.balance || 0,
-        currency: acc.subscriptions?.[0]?.currency || 'HKD',
-        telegram_group_id: telegramGroupId,
-        telegram_group_name: telegramGroupName,
+        id: acc.id, apple_id: acc.apple_id, account_type: acc.account_type,
+        balance: acc.balance || 0, currency: acc.currency || 'HKD',
+        telegram_group_id: tgId, telegram_group_name: tgName,
       };
     });
   }, [accounts, telegramGroups]);
 
-  // 根據篩選條件過濾帳號
-  const filteredAccounts = useMemo(() => {
-    return processedAccounts.filter((account) => {
-      // Telegram Group 篩選
-      if (selectedGroupId && account.telegram_group_id !== selectedGroupId) {
-        return false;
-      }
-      
-      // 搜尋篩選
-      if (searchQuery) {
-        const searchLower = searchQuery.toLowerCase();
-        const appleId = account.apple_id?.toLowerCase() || '';
-        if (!appleId.includes(searchLower)) {
-          return false;
-        }
-      }
-      
-      // 幣種篩選
-      if (currencyFilter && account.currency !== currencyFilter) {
-        return false;
-      }
-      
-      return true;
-    });
-  }, [processedAccounts, selectedGroupId, searchQuery, currencyFilter]);
+  const accountCurrencyById = useMemo(
+    () => new Map(processedAccounts.map((acc) => [acc.id, acc.currency])),
+    [processedAccounts]
+  );
 
-  // 預覽數據
+  const filteredAccounts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return processedAccounts.filter((acc) => {
+      if (selectedGroupId !== ALL_SENTINEL && acc.telegram_group_id !== selectedGroupId) return false;
+      if (currencyFilter !== ALL_SENTINEL && acc.currency !== currencyFilter) return false;
+      return !q || (acc.apple_id || '').toLowerCase().includes(q);
+    });
+  }, [processedAccounts, selectedGroupId, currencyFilter, searchQuery]);
+
   const previews: RechargePreviewType[] = useMemo(() => {
     const amountNum = parseFloat(amount) || 0;
     return selectedAccountIds
@@ -127,555 +104,227 @@ export default function Recharge() {
         const account = processedAccounts.find((a) => a.id === id);
         if (!account) return null;
         return {
-          account_id: id,
-          apple_id: account.apple_id,
-          current_balance: account.balance,
-          recharge_amount: amountNum,
-          new_balance: account.balance + amountNum,
+          account_id: id, apple_id: account.apple_id, current_balance: account.balance,
+          recharge_amount: amountNum, new_balance: account.balance + amountNum, currency: account.currency,
         };
       })
       .filter((p): p is RechargePreviewType => p !== null);
   }, [selectedAccountIds, processedAccounts, amount]);
 
   const totalAmount = previews.reduce((sum, p) => sum + p.recharge_amount, 0);
-
-  // 歷史記錄數據
-  const historyData = useMemo(() => {
+  const totalPages = Math.max(1, Math.ceil((history?.length || 0) / ITEMS_PER_PAGE));
+  const historyPageItems = useMemo(() => {
     if (!history) return [];
-    const start = (currentPage - 1) * itemsPerPage;
-    return history.slice(start, start + itemsPerPage);
-  }, [history, currentPage]);
+    const start = (Math.min(currentPage, totalPages) - 1) * ITEMS_PER_PAGE;
+    return history.slice(start, start + ITEMS_PER_PAGE);
+  }, [history, currentPage, totalPages]);
 
-  const totalPages = Math.ceil((history?.length || 0) / itemsPerPage);
-
-  // 處理預覽
-  const handlePreview = () => {
-    if (!amount || parseFloat(amount) <= 0) {
-      toaster.create({
-        title: '錯誤',
-        description: '請輸入有效的加值金額',
-        type: 'error',
-      });
-      return;
-    }
-    
-    if (selectedAccountIds.length === 0) {
-      toaster.create({
-        title: '錯誤',
-        description: '請選擇至少一個帳號',
-        type: 'error',
-      });
-      return;
-    }
-
-    const selectedCurrencies = new Set(
-      processedAccounts.filter(a => selectedAccountIds.includes(a.id)).map(a => a.currency || 'HKD')
-    );
-    if (selectedCurrencies.size > 1) {
-      toaster.create({
-        title: '錯誤',
-        description: `所選帳號地區不一致（${[...selectedCurrencies].join('、')}），同一筆金額無法套用到不同貨幣的帳號，請用上方「地區」篩選分開加值`,
-        type: 'error',
-        duration: 6000,
-      });
-      return;
-    }
-
-    if (!reason.trim()) {
-      toaster.create({
-        title: '錯誤',
-        description: '請輸入加值原因',
-        type: 'error',
-      });
-      return;
-    }
-    
-    if (!operator.trim()) {
-      toaster.create({
-        title: '錯誤',
-        description: '請輸入操作者名稱',
-        type: 'error',
-      });
-      return;
-    }
-    
+  const handlePreviewSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedAmount = parseFloat(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) return notify.error('金額格式錯誤', '請輸入大於 0 的加值金額');
+    if (selectedAccountIds.length === 0) return notify.error('尚未選擇帳號', '請至少勾選一個儲值帳號');
+    if (!reason.trim()) return notify.error('缺少加值原因', '請輸入加值原因以便留存稽核紀錄');
+    if (!operator.trim()) return notify.error('缺少操作者名稱', '請輸入操作者名稱');
     setShowPreview(true);
   };
 
-  // 確認加值
   const handleConfirmRecharge = async () => {
     setIsProcessing(true);
-    setRechargeProgress({
-      total: selectedAccountIds.length,
-      completed: 0,
-      success: 0,
-      failed: 0,
-      results: [],
-      isProcessing: true,
-    });
-    
+    setRechargeProgress({ total: selectedAccountIds.length, completed: 0, success: 0, failed: 0, results: [], isProcessing: true });
+
     try {
-      const response = await api.batchRechargeByGroup({
-        account_ids: selectedAccountIds,
-        amount: parseFloat(amount),
-        reason: reason,
-        operator: operator,
-        gift_card: giftCard || undefined,
-      });
-      
-      // 更新進度
+      const response = (await api.batchRechargeByGroup({
+        account_ids: selectedAccountIds, amount: parseFloat(amount),
+        reason: reason.trim(), operator: operator.trim(), gift_card: giftCard.trim() || undefined,
+      })) as BatchRechargeResponse;
+
+      const enrichedResults = (response.results || []).map((r) => ({
+        ...r, currency: accountCurrencyById.get(r.account_id) || 'HKD',
+      }));
+      const successCount = response.success ?? enrichedResults.filter((r) => r.success).length;
+      const failedCount = response.failed ?? enrichedResults.filter((r) => !r.success).length;
+
       setRechargeProgress({
-        total: selectedAccountIds.length,
-        completed: response.results.length,
-        success: response.success,
-        failed: response.failed,
-        results: response.results,
-        isProcessing: false,
+        total: selectedAccountIds.length, completed: enrichedResults.length,
+        success: successCount, failed: failedCount, results: enrichedResults, isProcessing: false,
       });
-      
-      // 顯示結果
-      if (response.success === selectedAccountIds.length) {
-        toaster.create({
-          title: '加值成功',
-          description: `已成功為 ${response.success} 個帳號加值`,
-          type: 'success',
-        });
-      } else if (response.success > 0) {
-        toaster.create({
-          title: '部分成功',
-          description: `成功 ${response.success} 個，失敗 ${response.failed} 個`,
-          type: 'warning',
-        });
-      } else {
-        toaster.create({
-          title: '加值失敗',
-          description: '所有加值操作都失敗了',
-          type: 'error',
-        });
-      }
-      
-      // 刷新歷史記錄
-      mutateHistory();
-      
-      // 重置表單
-      setTimeout(() => {
-        setShowPreview(false);
-        setRechargeProgress(null);
-        setSelectedAccountIds([]);
-        setAmount('');
-        setReason('');
-        setGiftCard('');
-        setIsProcessing(false);
-      }, 3000);
-    } catch (error: any) {
-      toaster.create({
-        title: '加值失敗',
-        description: error.message || '未知錯誤',
-        type: 'error',
-      });
-      setIsProcessing(false);
+
+      if (successCount === selectedAccountIds.length) notify.success('批次加值完成', `已成功為 ${successCount} 個帳號入帳`);
+      else if (successCount > 0) notify.warning('部分帳號加值成功', `成功 ${successCount} 筆，失敗 ${failedCount} 筆`);
+      else notify.error('加值失敗', '所有選定帳號皆未能完成加值');
+
+      await Promise.all([mutateAccounts(), mutateHistory()]);
+    } catch {
       setRechargeProgress(null);
+    } finally {
+      setIsProcessing(false);
     }
   };
 
-  // 取消預覽
-  const handleCancelPreview = () => {
+  const handleResetFlow = () => {
     setShowPreview(false);
+    setRechargeProgress(null);
+    setSelectedAccountIds([]);
+    setAmount('');
+    setGiftCard('');
   };
 
   return (
-    <VStack gap={{ base: 6, md: 10 }} maxW="7xl" mx="auto" pb={10} px={{ base: 0, sm: 4 }} align="stretch">
-      {/* Header Section */}
-      <Box
-        position="relative"
-        overflow="hidden"
-        rounded={{ base: '2xl', md: '3xl' }}
-        bg="bg.panel"
-        border="1px solid"
-        borderColor="border.default"
-        p={{ base: 5, md: 8 }}
-        shadow="2xl"
-        backdropFilter="blur(20px)"
-        transition="all 0.3s"
-      >
-        <Box position="relative" zIndex={10}>
-          <HStack gap={3}>
-            <Box p={2} bg="bg.subtle" rounded="xl">
-              <Icon as={CreditCard} color="blue.400" boxSize={6} />
-            </Box>
-            <Text fontSize={{ base: '2xl', md: '3xl' }} fontWeight="black" letterSpacing="tight" color="fg.default">
-              批次加值中心
-            </Text>
-          </HStack>
-          <Text color="fg.muted" mt={2} fontSize={{ base: 'xs', md: 'sm' }} fontWeight="medium" maxW="2xl">
-            快速為多個 Apple ID 批量登錄禮品卡充值紀錄，支援按 Telegram Group 篩選。
-          </Text>
-        </Box>
-      </Box>
+    <div className="space-y-6">
+      <div className="border-b border-border pb-6">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground-intense">批次禮品卡加值</h1>
+        <p className="mt-1 text-sm text-foreground-muted">按地區幣別或 Telegram 收款群組批次登錄禮品卡入帳，同步寫入帳本明細與稽核軌跡。</p>
+      </div>
 
-      {/* Filter Section */}
-      <Box
-        bg="bg.panel"
-        backdropFilter="blur(20px)"
-        border="1px solid"
-        borderColor="border.default"
-        borderRadius="xl"
-        p={6}
-        shadow="xl"
-      >
-        <VStack gap={4} align="stretch">
-          <HStack gap={2}>
-            <Box p={2} bg="bg.subtle" rounded="lg">
-              <Icon as={Filter} color="blue.400" boxSize={5} />
-            </Box>
-            <Text color="fg.default" fontSize="lg" fontWeight="bold">
-              篩選條件
-            </Text>
-          </HStack>
-          
-          <Flex gap={4} wrap="wrap">
-            {/* Telegram Group 選擇 */}
-            <Box flex="1" minW="200px">
-              <Text color="fg.muted" fontSize="sm" mb={2} fontWeight="medium">
-                Telegram Group
-              </Text>
-              <Select
-                value={selectedGroupId}
-                onValueChange={(val) => setSelectedGroupId(val)}
-              >
-                <SelectTrigger className="bg-gray-50 dark:bg-gray-900/50 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white rounded-lg">
-                  <SelectValue>選擇 Telegram Group</SelectValue>
-                </SelectTrigger>
-                <SelectContent className="bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700">
-                  <SelectItem value="">
-                    <Text color="fg.muted">全部群組</Text>
-                  </SelectItem>
-                  {telegramGroups?.map((group: any) => (
-                    <SelectItem key={group.id} value={group.id}>
-                      <Text color="fg.default">{group.name}</Text>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Box>
-            
-            {/* Apple ID 搜尋 */}
-            <Box flex="1" minW="200px">
-              <Text color="fg.muted" fontSize="sm" mb={2} fontWeight="medium">
-                Apple ID 搜尋
-              </Text>
-              <Input
-                placeholder="搜尋 Apple ID..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                bg="bg.subtle"
-                borderColor="border.default"
-                color="fg.default"
-                _placeholder={{ color: 'fg.muted' }}
-                borderRadius="lg"
-              />
-            </Box>
-            
-            {/* 幣種篩選 */}
-            <Box flex="1" minW="200px">
-              <Text color="fg.muted" fontSize="sm" mb={2} fontWeight="medium">
-                幣種
-              </Text>
-              <Select
-                value={currencyFilter}
-                onValueChange={(val) => setCurrencyFilter(val)}
-              >
-                <SelectTrigger className="bg-gray-50 dark:bg-gray-900/50 border-gray-300 dark:border-gray-700 text-gray-900 dark:text-white rounded-lg">
-                  <SelectValue>選擇幣種</SelectValue>
-                </SelectTrigger>
-                <SelectContent className="bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700">
-                  <SelectItem value="">
-                    <Text color="fg.muted">全部幣種</Text>
-                  </SelectItem>
-                  <SelectItem value="HKD">
-                    <Text color="fg.default">HKD</Text>
-                  </SelectItem>
-                  <SelectItem value="USD">
-                    <Text color="fg.default">USD</Text>
-                  </SelectItem>
-                  <SelectItem value="TWD">
-                    <Text color="fg.default">TWD</Text>
-                  </SelectItem>
-                  <SelectItem value="TRY">
-                    <Text color="fg.default">TRY</Text>
-                  </SelectItem>
-                  <SelectItem value="ARS">
-                    <Text color="fg.default">ARS</Text>
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </Box>
-          </Flex>
-        </VStack>
-      </Box>
-
-      {/* 加值表單 */}
       {!showPreview && !rechargeProgress && (
         <>
-          <Box
-            bg="bg.panel"
-            backdropFilter="blur(20px)"
-            border="1px solid"
-            borderColor="border.default"
-            borderRadius="xl"
-            p={6}
-            shadow="xl"
-          >
-            <VStack gap={4} align="stretch">
-              <HStack gap={2}>
-                <Box p={2} bg="bg.subtle" rounded="lg">
-                  <Icon as={CreditCard} color="blue.400" boxSize={5} />
-                </Box>
-                <Text color="fg.default" fontSize="lg" fontWeight="bold">
-                  加值設定
-                </Text>
-              </HStack>
-              
-              <Flex gap={4} wrap="wrap">
-                {/* 加值金額 */}
-                <Box flex="1" minW="200px">
-                  <Text color="fg.muted" fontSize="sm" mb={2} fontWeight="medium">
-                    加值金額 *
-                  </Text>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    bg="bg.subtle"
-                    borderColor="border.default"
-                    color="fg.default"
-                    _placeholder={{ color: 'fg.muted' }}
-                    borderRadius="lg"
-                    fontSize="lg"
-                    fontWeight="bold"
-                  />
-                </Box>
-                
-                {/* 加值原因 */}
-                <Box flex="1" minW="200px">
-                  <Text color="fg.muted" fontSize="sm" mb={2} fontWeight="medium">
-                    加值原因 *
-                  </Text>
-                  <Input
-                    placeholder="例如：禮品卡加值"
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    bg="bg.subtle"
-                    borderColor="border.default"
-                    color="fg.default"
-                    _placeholder={{ color: 'fg.muted' }}
-                    borderRadius="lg"
-                  />
-                </Box>
-                
-                {/* 操作者 */}
-                <Box flex="1" minW="200px">
-                  <Text color="fg.muted" fontSize="sm" mb={2} fontWeight="medium">
-                    操作者 *
-                  </Text>
-                  <Input
-                    placeholder="輸入您的名稱"
-                    value={operator}
-                    onChange={(e) => setOperator(e.target.value)}
-                    bg="bg.subtle"
-                    borderColor="border.default"
-                    color="fg.default"
-                    _placeholder={{ color: 'fg.muted' }}
-                    borderRadius="lg"
-                  />
-                </Box>
-              </Flex>
-              
-              {/* 禮品卡序號 */}
-              <Box>
-                <Text color="fg.muted" fontSize="sm" mb={2} fontWeight="medium">
-                  禮品卡序號 / 備註（選填）
-                </Text>
-                <Input
-                  placeholder="輸入禮品卡序號或備註..."
-                  value={giftCard}
-                  onChange={(e) => setGiftCard(e.target.value)}
-                  bg="bg.subtle"
-                  borderColor="border.default"
-                  color="fg.default"
-                  _placeholder={{ color: 'fg.muted' }}
-                  borderRadius="lg"
-                />
-              </Box>
-            </VStack>
-          </Box>
+          <Card frame={false} inset={false} className="border-border bg-background-subtle rounded-xl">
+            <CardHeader className="border-b border-border p-5">
+              <CardTitle render={<h2 />} className="text-base font-semibold">帳號篩選條件</CardTitle>
+              <CardDescription className="text-xs">先鎖定單一地區幣別或群組，可避免跨貨幣混選。</CardDescription>
+            </CardHeader>
+            <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-3">
+              <Field name="filter_group">
+                <FieldLabel>Telegram 收款群組</FieldLabel>
+                <Select value={selectedGroupId} onValueChange={(val) => { if (typeof val === 'string' && val) setSelectedGroupId(val); }} items={groupItems}>
+                  <SelectTrigger><SelectValue placeholder="全部群組" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL_SENTINEL}>全部群組</SelectItem>
+                    {telegramGroups.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field name="filter_currency">
+                <FieldLabel>帳號地區幣別</FieldLabel>
+                <Select value={currencyFilter} onValueChange={(val) => { if (typeof val === 'string' && val) setCurrencyFilter(val); }} items={CURRENCY_FILTER_ITEMS}>
+                  <SelectTrigger><SelectValue placeholder="全部地區幣別" /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(CURRENCY_FILTER_ITEMS).map(([code, label]) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field name="filter_search">
+                <FieldLabel>帳號關鍵字</FieldLabel>
+                <Input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="搜尋 Apple ID / 帳號名稱..." clearable onClear={() => setSearchQuery('')} />
+              </Field>
+            </div>
+          </Card>
 
-          {/* 帳號選擇 */}
-          <AccountSelector
-            accounts={filteredAccounts}
-            selectedIds={selectedAccountIds}
-            onSelectionChange={setSelectedAccountIds}
-            loading={accountsLoading}
-          />
+          <AccountSelector accounts={filteredAccounts} selectedIds={selectedAccountIds} onSelectionChange={setSelectedAccountIds} loading={accountsLoading} />
 
-          {/* 預覽按鈕 */}
-          <HStack justify="flex-end">
-            <Button
-              colorPalette="accent"
-              onClick={handlePreview}
-              disabled={isProcessing || selectedAccountIds.length === 0}
-            >
-              <Icon as={CreditCard} mr={2} />
-              預覽加值
-            </Button>
-          </HStack>
+          <Card frame={false} inset={false} className="border-border bg-background-subtle rounded-xl">
+            <CardHeader className="border-b border-border p-5">
+              <CardTitle render={<h2 />} className="text-base font-semibold">加值金額與稽核資訊</CardTitle>
+              <CardDescription className="text-xs">設定單一帳號入帳面額與操作人員，進入預覽畫面再次核對後送出。</CardDescription>
+            </CardHeader>
+            <form onSubmit={handlePreviewSubmit}>
+              <div className="space-y-4 p-5">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <Field name="amount">
+                    <FieldLabel>單帳號加值金額</FieldLabel>
+                    <Input type="number" step="0.01" min="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" required className="font-mono tabular-nums" />
+                  </Field>
+                  <Field name="reason">
+                    <FieldLabel>加值原因</FieldLabel>
+                    <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="例如：禮品卡儲值" required />
+                  </Field>
+                  <Field name="operator">
+                    <FieldLabel>操作者</FieldLabel>
+                    <Input value={operator} onChange={(e) => setOperatorInput(e.target.value)} placeholder="輸入操作人員名稱" required className="font-mono" />
+                  </Field>
+                </div>
+                <Field name="gift_card">
+                  <FieldLabel>禮品卡序號 / 備註（選填）</FieldLabel>
+                  <Textarea rows={2} value={giftCard} onChange={(e) => setGiftCard(e.target.value)} placeholder="輸入禮品卡兌換碼或補充備註..." className="font-mono text-xs" />
+                </Field>
+              </div>
+              <CardFooter className="justify-between border-t border-border p-5">
+                <span className="font-mono text-xs text-foreground-muted tabular-nums">已選 {selectedAccountIds.length} 個帳號</span>
+                <Button type="submit" variant="primary" disabled={isProcessing || selectedAccountIds.length === 0}>
+                  <CreditCard size={16} strokeWidth={1.5} data-icon="start" />
+                  預覽加值明細
+                </Button>
+              </CardFooter>
+            </form>
+          </Card>
         </>
       )}
 
-      {/* 預覽 */}
       {showPreview && !rechargeProgress && (
-        <RechargePreview
-          previews={previews}
-          totalAmount={totalAmount}
-          onConfirm={handleConfirmRecharge}
-          onCancel={handleCancelPreview}
-          loading={isProcessing}
-        />
+        <RechargePreview previews={previews} totalAmount={totalAmount} reason={reason} operator={operator} giftCard={giftCard} onConfirm={handleConfirmRecharge} onCancel={() => setShowPreview(false)} loading={isProcessing} />
       )}
 
-      {/* 進度 */}
-      {rechargeProgress && (
-        <RechargeProgress progress={rechargeProgress} />
-      )}
+      {rechargeProgress && <RechargeProgress progress={rechargeProgress} onReset={handleResetFlow} />}
 
-      {/* 歷史記錄 */}
-      <VStack gap={4} align="stretch">
-        <HStack justify="space-between" borderBottom="1px solid" borderColor="border.default" pb={3}>
-          <HStack gap={2}>
-            <Box p={2} bg="bg.subtle" rounded="lg">
-              <Icon as={HistoryIcon} color="blue.400" boxSize={5} />
-            </Box>
-            <Text color="fg.default" fontSize="xl" fontWeight="bold">
-              歷史加值紀錄
-            </Text>
-          </HStack>
-          <Badge colorPalette="blue" variant="solid">
-            {history?.length || 0} 筆記錄
-          </Badge>
-        </HStack>
+      <Card frame={false} inset={false} className="border-border bg-background-subtle rounded-xl">
+        <CardHeader className="border-b border-border p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <HistoryIcon size={17} strokeWidth={1.5} className="text-foreground-muted" />
+              <CardTitle render={<h2 />} className="text-base font-semibold">近期帳戶異動明細</CardTitle>
+            </div>
+            <Badge variant="soft" size="sm" className="font-mono tabular-nums">共 {history?.length ?? 0} 筆</Badge>
+          </div>
+        </CardHeader>
 
-        <Box
-          rounded="3xl"
-          border="1px solid"
-          borderColor="border.default"
-          bg="bg.panel"
-          backdropFilter="blur(20px)"
-          overflow="hidden"
-          shadow="2xl"
-        >
-          {/* 頂部色條 */}
-          <Box h={1.5} w="full" bg="blue.500" />
-          {!history ? (
-            <VStack py={12}>
-              <Spinner size="lg" color="blue.400" />
-              <Text color="fg.muted">載入中...</Text>
-            </VStack>
-          ) : historyData.length === 0 ? (
-            <EmptyState.Root>
-              <EmptyState.Content>
-                <EmptyState.Indicator>
-                  <Icon as={AlertCircle} />
-                </EmptyState.Indicator>
-                <VStack textAlign="center" gap={2}>
-                  <EmptyState.Title>暫無加值紀錄</EmptyState.Title>
-                  <EmptyState.Description>選擇帳號並進行加值後，紀錄將顯示在這裡</EmptyState.Description>
-                </VStack>
-              </EmptyState.Content>
-            </EmptyState.Root>
-          ) : (
-            <Box overflowX="auto">
-              <Table.Root width="full">
-                <Table.Header bg="bg.subtle">
-                  <Table.Row>
-                    <Table.ColumnHeader p={4} textAlign="left" color="fg.muted" fontSize="xs" fontWeight="bold" textTransform="uppercase">
-                      日期
-                    </Table.ColumnHeader>
-                    <Table.ColumnHeader p={4} textAlign="left" color="fg.muted" fontSize="xs" fontWeight="bold" textTransform="uppercase">
-                      帳號
-                    </Table.ColumnHeader>
-                    <Table.ColumnHeader p={4} textAlign="right" color="fg.muted" fontSize="xs" fontWeight="bold" textTransform="uppercase">
-                      金額
-                    </Table.ColumnHeader>
-                    <Table.ColumnHeader p={4} textAlign="left" color="fg.muted" fontSize="xs" fontWeight="bold" textTransform="uppercase">
-                      類型
-                    </Table.ColumnHeader>
-                    <Table.ColumnHeader p={4} textAlign="left" color="fg.muted" fontSize="xs" fontWeight="bold" textTransform="uppercase">
-                      備註
-                    </Table.ColumnHeader>
-                  </Table.Row>
-                </Table.Header>
-                <Table.Body>
-                  {historyData.map((item, idx) => (
-                    <Table.Row
-                      key={idx}
-                      borderBottom="1px solid"
-                      borderColor="border.default"
-                      _hover={{ bg: 'bg.hover' }}
-                    >
-                      <Table.Cell p={4} color="fg.muted" fontSize="sm" fontFamily="mono">
+        {!history ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-12">
+            <Loader aria-label="載入歷史明細" className="w-40" />
+            <p className="text-xs text-foreground-muted">讀取帳本明細中</p>
+          </div>
+        ) : historyPageItems.length === 0 ? (
+          <div className="px-6 py-12 text-center text-sm text-foreground-muted">尚無帳戶加值或扣款明細紀錄。</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table size="md" hoverableRows>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>時間</TableHead>
+                  <TableHead>帳號</TableHead>
+                  <TableHead>類型</TableHead>
+                  <TableHead className="text-right">變動金額</TableHead>
+                  <TableHead>備註</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {historyPageItems.map((item) => {
+                  const meta = HISTORY_TYPE_META[item.type] || { label: item.type, variant: 'info' as const };
+                  const curr = item.currency || accountCurrencyById.get(item.account_id) || 'HKD';
+                  const signedAmount = item.type === 'deduction' ? -Math.abs(item.amount) : item.amount;
+                  return (
+                    <TableRow key={item.id}>
+                      <TableCell className="font-mono text-xs text-foreground-muted tabular-nums">
                         {item.created_at ? format(new Date(item.created_at), 'yyyy/MM/dd HH:mm') : '-'}
-                      </Table.Cell>
-                      <Table.Cell p={4} color="fg.default" fontSize="sm" fontWeight="medium">
-                        {item.apple_id ? item.apple_id.split('@')[0] : 'Unknown'}
-                      </Table.Cell>
-                      <Table.Cell p={4} textAlign="right" color="blue.400" fontSize="sm" fontWeight="bold" fontFamily="mono">
-                        +{typeof item.amount === 'number' ? item.amount.toFixed(2) : '0.00'}
-                      </Table.Cell>
-                      <Table.Cell p={4}>
-                        <Badge colorPalette="blue" variant="subtle" fontSize="xs">
-                          {item.type || 'recharge'}
-                        </Badge>
-                      </Table.Cell>
-                      <Table.Cell p={4} color="fg.muted" fontSize="sm">
-                        {item.memo}
-                      </Table.Cell>
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-              </Table.Root>
-            </Box>
-          )}
-        </Box>
-
-        {/* 分頁 */}
-        {totalPages > 1 && (
-          <HStack justify="center" gap={4}>
-            <Button
-              variant="outline"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              borderColor="border.emphasized"
-              color="fg.muted"
-            >
-              <Icon as={ChevronLeft} />
-            </Button>
-            <Text color="fg.muted" fontSize="sm">
-              第 {currentPage} 頁，共 {totalPages} 頁
-            </Text>
-            <Button
-              variant="outline"
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              borderColor="border.emphasized"
-              color="fg.muted"
-            >
-              <Icon as={ChevronRight} />
-            </Button>
-          </HStack>
+                      </TableCell>
+                      <TableCell className="font-mono text-sm text-foreground-intense">{item.apple_id || item.account_id}</TableCell>
+                      <TableCell><Badge variant={meta.variant} size="xs">{meta.label}</Badge></TableCell>
+                      <TableCell className={`text-right font-mono text-sm font-semibold tabular-nums ${signedAmount >= 0 ? 'text-success-emphasis' : 'text-error-emphasis'}`}>
+                        {signedAmount > 0 ? '+' : ''}{formatCurrency(signedAmount, curr)}
+                      </TableCell>
+                      <TableCell className="text-xs text-foreground-muted">{item.memo || '—'}</TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
         )}
-      </VStack>
-    </VStack>
+
+        {totalPages > 1 && (
+          <CardFooter className="justify-between border-t border-border px-5 py-3">
+            <span className="font-mono text-xs text-foreground-muted tabular-nums">第 {currentPage} / {totalPages} 頁</span>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="outline" size="icon-sm" aria-label="上一頁" disabled={currentPage <= 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>
+                <ChevronLeft size={15} strokeWidth={1.5} />
+              </Button>
+              <Button type="button" variant="outline" size="icon-sm" aria-label="下一頁" disabled={currentPage >= totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}>
+                <ChevronRight size={15} strokeWidth={1.5} />
+              </Button>
+            </div>
+          </CardFooter>
+        )}
+      </Card>
+    </div>
   );
 }

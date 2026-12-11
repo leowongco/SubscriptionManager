@@ -1,322 +1,332 @@
 import useSWR from 'swr';
-import { api } from '@/lib/api';
-import { Box, Flex, VStack, Text, Grid, EmptyState, Icon } from '@chakra-ui/react';
-import { TrendingUp, Wallet, BellRing, AlertTriangle, TrendingDown, CheckCircle } from 'lucide-react';
+import { CheckCircle2, ArrowRight } from 'lucide-react';
+import { Card, CardHeader, CardTitle, CardDescription } from '@appica/ui-react/card';
+import { Badge } from '@appica/ui-react/badge';
+import { Skeleton } from '@appica/ui-react/skeleton';
+import { api, type BalanceTrendPoint } from '@/lib/api';
+import { EXCHANGE_RATES, formatCurrency } from '@/lib/currency';
+import {
+    getAccountMonthlyBurn,
+    getAccountRunwayMonths,
+    getSubscriptionMonthlyBurn,
+} from '@/lib/pricing';
 import { QuickActions } from '@/components/dashboard/QuickActions';
 import { WarningCard } from '@/components/dashboard/WarningCard';
 import { BalanceTrendChart } from '@/components/dashboard/BalanceTrendChart';
-import { EXCHANGE_RATES } from '@/lib/currency';
+import type {
+    AccountWarningItem,
+    DashboardAccount,
+    UpcomingPriceIncreaseItem,
+} from '@/types/dashboard';
+
+function formatHKDNumber(value: number): string {
+    return value.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+}
+
+function formatDate(dateStr: string): string {
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return dateStr;
+    return d.toISOString().slice(0, 10);
+}
 
 export default function Dashboard() {
-    const { data: accounts } = useSWR<any[]>('accounts', api.getAccounts);
-
-    // ========================================
-    // Data Calculations
-    // ========================================
-    
-    /**
-     * Total balance across all accounts (converted to HKD)
-     * Sums up each account's balance multiplied by its currency exchange rate
-     */
-    const totalBalanceHKD = accounts?.reduce((sum, acc) => {
-        const rate = EXCHANGE_RATES[acc.currency] || 1;
-        return sum + (acc.balance * rate);
-    }, 0) || 0;
-
-    /**
-     * Estimated monthly expense across all subscriptions (converted to HKD)
-     * - For monthly subscriptions: use base_price directly
-     * - For yearly subscriptions: divide by 12 to get monthly equivalent
-     */
-    const monthlyExpenseHKD = accounts?.reduce((sum, acc) => {
-        if (!acc.subscriptions || acc.subscriptions.length === 0) return sum;
-
-        const accMonthlyBurn = acc.subscriptions.reduce((subSum: number, sub: any) => {
-            const rate = EXCHANGE_RATES[sub.currency] || 1;
-            let monthlyPrice = sub.base_price || 0;
-            if (sub.cycle === 'yearly') monthlyPrice = monthlyPrice / 12;
-            return subSum + (monthlyPrice * rate);
-        }, 0);
-
-        return sum + accMonthlyBurn;
-    }, 0) || 0;
-
-    // ========================================
-    // Warning Data Calculations
-    // ========================================
-    
-    /**
-     * Accounts with low balance (less than 2 months of runway)
-     * Attaches _monthlyBurn and _monthsLeft for display purposes
-     */
-    const lowBalanceAccounts = accounts?.filter(acc => {
-        if (!acc.subscriptions || acc.subscriptions.length === 0) return false;
-
-        // Calculate total monthly burn for this account
-        const totalMonthlyBurn = acc.subscriptions.reduce((sum: number, sub: any) => {
-            let monthlyPrice = sub.base_price || 0;
-            if (sub.cycle === 'yearly') monthlyPrice = monthlyPrice / 12;
-            return sum + monthlyPrice;
-        }, 0);
-
-        if (totalMonthlyBurn <= 0) return false;
-
-        const monthsLeft = acc.balance / totalMonthlyBurn;
-        // Attach calculated data for easy render
-        acc._monthlyBurn = totalMonthlyBurn;
-        acc._monthsLeft = monthsLeft;
-
-        return monthsLeft < 2;
-    }) || [];
-
-    /**
-     * Subscriptions with upcoming price increases (effective date in the future).
-     * 調價時間是每個帳號的訂閱各自獨立的（不同帳號可能有不同的調價生效日），
-     * 所以要逐一檢查每個帳號底下每筆訂閱自己的 next_price/effective_date，而不是看 services 的全域設定。
-     */
-    const upcomingPriceIncreases = (accounts || []).flatMap(acc =>
-        (acc.subscriptions || [])
-            .filter((sub: any) => sub.next_price && sub.effective_date && new Date(sub.effective_date) > new Date())
-            .map((sub: any) => ({ ...sub, apple_id: acc.apple_id }))
+    const { data: accounts, isLoading: accountsLoading } = useSWR<DashboardAccount[]>(
+        'accounts',
+        api.getAccounts
+    );
+    const { data: trendData, isLoading: trendLoading } = useSWR<BalanceTrendPoint[]>(
+        'balance-trend',
+        () => api.getBalanceTrend(6)
     );
 
-    // ========================================
-    // Chart Data
-    // ========================================
-    
-    /**
-     * Mock trend data for balance chart
-     * TODO: Replace with real API data in production
-     */
-    const balanceTrendData = [
-        { date: '12月', balance: 1200 },
-        { date: '1月', balance: 1350 },
-        { date: '2月', balance: 1180 },
-        { date: '3月', balance: 1420 },
-        { date: '4月', balance: 1280 },
-        { date: '5月', balance: totalBalanceHKD },
-    ];
+    const now = new Date();
+    const accountList = accounts ?? [];
+
+    // 折合港幣總可用餘額
+    const totalBalanceHKD = accountList.reduce((sum, acc) => {
+        const rate = EXCHANGE_RATES[acc.currency || 'HKD'] || 1;
+        return sum + (Number(acc.balance) || 0) * rate;
+    }, 0);
+
+    // 預估每月總支出（納入已生效的 next_price）
+    const totalSubscriptionCount = accountList.reduce(
+        (count, acc) => count + (acc.subscriptions?.length ?? 0),
+        0
+    );
+    const monthlyExpenseHKD = accountList.reduce((sum, acc) => {
+        const subs = acc.subscriptions ?? [];
+        const accBurnHKD = subs.reduce((subSum, sub) => {
+            const subCurrency = sub.currency || acc.currency || 'HKD';
+            const rate = EXCHANGE_RATES[subCurrency] || 1;
+            const monthlyBurn = getSubscriptionMonthlyBurn(sub, now);
+            return subSum + monthlyBurn * rate;
+        }, 0);
+        return sum + accBurnHKD;
+    }, 0);
+
+    // 低水位預警帳號（Runway < 2 個月）
+    const lowBalanceItems: AccountWarningItem[] = accountList
+        .map((acc): AccountWarningItem | null => {
+            const monthsLeft = getAccountRunwayMonths(acc, now);
+            if (monthsLeft === null || monthsLeft >= 2) return null;
+            const monthlyBurn = getAccountMonthlyBurn(acc, now);
+            return {
+                account: acc,
+                monthlyBurn,
+                monthsLeft,
+                severity: monthsLeft < 1 ? 'critical' : 'warning',
+            };
+        })
+        .filter((item): item is AccountWarningItem => item !== null)
+        .sort((a, b) => a.monthsLeft - b.monthsLeft);
+
+    // 即將生效調價（effective_date > now 且設有 next_price）
+    const upcomingPriceIncreases: UpcomingPriceIncreaseItem[] = accountList
+        .flatMap((acc) =>
+            (acc.subscriptions ?? [])
+                .filter(
+                    (sub) =>
+                        sub.next_price != null &&
+                        sub.effective_date &&
+                        new Date(sub.effective_date) > now
+                )
+                .map((sub) => ({
+                    id: sub.id,
+                    service_name: sub.service_name,
+                    account_id: acc.id,
+                    apple_id: acc.apple_id,
+                    currency: sub.currency || acc.currency || 'HKD',
+                    base_price: Number(sub.base_price) || 0,
+                    next_price: Number(sub.next_price) || 0,
+                    effective_date: sub.effective_date as string,
+                    cycle: sub.cycle,
+                }))
+        )
+        .sort(
+            (a, b) =>
+                new Date(a.effective_date).getTime() - new Date(b.effective_date).getTime()
+        );
 
     return (
-        <VStack gap={{ base: 6, md: 10 }} maxW="7xl" mx="auto" pb={10} px={{ base: 0, sm: 4 }} align="stretch">
-            {/* Header Section */}
-            <Box
-                position="relative"
-                overflow="hidden"
-                rounded={{ base: '2xl', md: '3xl' }}
-                bg="bg.panel"
-                border="1px solid"
-                borderColor="border.default"
-                p={{ base: 5, md: 8 }}
-                shadow="2xl"
-                backdropFilter="blur(20px)"
-                transition="all 0.3s"
-            >
-                <Box position="relative" zIndex={10}>
-                    <Text fontSize={{ base: '2xl', md: '3xl' }} fontWeight="black" letterSpacing="tight" color="fg.default">
-                        數據中心儀表板
-                    </Text>
-                    <Text color="fg.muted" mt={2} fontSize={{ base: 'xs', md: 'sm' }} fontWeight="medium" maxW="2xl">
-                        歡迎回來！以下是您目前的 Apple 訂閱資金概況與系統通知。
-                    </Text>
-                </Box>
-            </Box>
+        <div className="space-y-6 pb-8">
+            <header className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                    <h1 className="text-2xl font-semibold tracking-tight text-foreground-intense">資金與扣款總覽</h1>
+                    <p className="mt-1 text-sm text-foreground-muted">跨區儲值帳號即時餘額、月均消耗推算與調價預警</p>
+                </div>
+                <QuickActions accounts={accountList} />
+            </header>
 
-            {/* Quick Actions */}
-            <QuickActions />
+            <section aria-label="關鍵帳務指標" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <Card>
+                    <div className="space-y-1.5 p-4">
+                        <p className="text-xs font-medium text-foreground-muted">折合總可用餘額</p>
+                        {accountsLoading ? (
+                            <Skeleton className="h-8 w-36 rounded-sm" />
+                        ) : (
+                            <p className="flex items-baseline gap-1.5">
+                                <span className="text-sm font-medium text-foreground-muted">HK$</span>
+                                <span className="font-mono text-2xl font-semibold tabular-nums text-foreground-intense">
+                                    {formatHKDNumber(totalBalanceHKD)}
+                                </span>
+                            </p>
+                        )}
+                        <p className="text-xs text-foreground-muted">
+                            共 <span className="font-mono tabular-nums">{accountList.length}</span> 個儲值帳號
+                        </p>
+                    </div>
+                </Card>
 
-            {/* KPI Cards */}
-            <Grid gap={{ base: 4, md: 6 }} templateColumns={{ md: 'repeat(2, 1fr)', lg: 'repeat(3, 1fr)' }}>
-                {/* Total Balance Card */}
-                <Box
-                    bg="bg.panel"
-                    backdropFilter="blur(20px)"
-                    border="1px solid"
-                    borderColor="blue.emphasized"
-                    rounded="xl"
-                    shadow="2xl"
-                    overflow="hidden"
-                    position="relative"
-                    role="group"
-                >
-                    <Box
-                        position="absolute"
-                        inset={0}
-                        bg="linear-gradient(to bottom right, var(--chakra-colors-blue-500/10), var(--chakra-colors-blue-600/5))"
-                        opacity={0}
-                        _groupHover={{ opacity: 1 }}
-                        transition="opacity 0.5s"
-                        pointerEvents="none"
-                    />
-                    <Flex p={6} flexDirection="row" alignItems="center" justifyContent="space-between" pb={2}>
-                        <Text fontSize={{ base: '10px', md: 'sm' }} fontWeight="semibold" color="blue.emphasized" textTransform="uppercase" letterSpacing="wider">
-                            總可用餘額
-                        </Text>
-                        <Box p={2} bg="blue.subtle" rounded={{ base: 'lg', md: 'xl' }}>
-                            <Box as={Wallet} h={{ base: 4, md: 5 }} w={{ base: 4, md: 5 }} color="blue.solid" />
-                        </Box>
-                    </Flex>
-                    <Box p={6} pt={0} position="relative" zIndex={10}>
-                        <Flex fontSize={{ base: '3xl', md: '4xl' }} fontFamily="mono" fontVariantNumeric="tabular-nums" fontWeight="bold" color="fg.default" alignItems="baseline" gap={1.5}>
-                            <Text fontSize={{ base: 'xl', md: '2xl' }} color="fg.muted" fontWeight="medium" fontFamily="body">HK$</Text>
-                            {totalBalanceHKD.toFixed(2)}
-                        </Flex>
-                        <Text fontSize={{ base: '10px', md: 'xs' }} color="fg.muted" mt={2} fontWeight="medium">
-                            所有蘋果帳號加總
-                        </Text>
-                    </Box>
-                </Box>
+                <Card>
+                    <div className="space-y-1.5 p-4">
+                        <p className="text-xs font-medium text-foreground-muted">預估每月總支出</p>
+                        {accountsLoading ? (
+                            <Skeleton className="h-8 w-36 rounded-sm" />
+                        ) : (
+                            <p className="flex items-baseline gap-1.5">
+                                <span className="text-sm font-medium text-foreground-muted">≈ HK$</span>
+                                <span className="font-mono text-2xl font-semibold tabular-nums text-foreground-intense">
+                                    {formatHKDNumber(monthlyExpenseHKD)}
+                                </span>
+                            </p>
+                        )}
+                        <p className="text-xs text-foreground-muted">
+                            合計 <span className="font-mono tabular-nums">{totalSubscriptionCount}</span> 筆有效訂閱推算
+                        </p>
+                    </div>
+                </Card>
 
-                {/* Monthly Expense Card */}
-                <Box
-                    bg="bg.panel"
-                    backdropFilter="blur(20px)"
-                    border="1px solid"
-                    borderColor="blue.emphasized"
-                    rounded="xl"
-                    shadow="2xl"
-                    overflow="hidden"
-                    position="relative"
-                    role="group"
-                >
-                    <Box
-                        position="absolute"
-                        inset={0}
-                        bg="linear-gradient(to bottom right, var(--chakra-colors-blue-500/10), var(--chakra-colors-blue-600/5))"
-                        opacity={0}
-                        _groupHover={{ opacity: 1 }}
-                        transition="opacity 0.5s"
-                        pointerEvents="none"
-                    />
-                    <Flex p={6} flexDirection="row" alignItems="center" justifyContent="space-between" pb={2}>
-                        <Text fontSize={{ base: '10px', md: 'sm' }} fontWeight="semibold" color="blue.emphasized" textTransform="uppercase" letterSpacing="wider">
-                            預估每月總支出
-                        </Text>
-                        <Box p={2} bg="blue.subtle" rounded={{ base: 'lg', md: 'xl' }}>
-                            <Box as={TrendingDown} h={{ base: 4, md: 5 }} w={{ base: 4, md: 5 }} color="blue.solid" />
-                        </Box>
-                    </Flex>
-                    <Box p={6} pt={0} position="relative" zIndex={10}>
-                        <Flex fontSize={{ base: '3xl', md: '4xl' }} fontFamily="mono" fontVariantNumeric="tabular-nums" fontWeight="bold" color="fg.default" alignItems="baseline" gap={1.5}>
-                            <Text fontSize={{ base: 'xl', md: '2xl' }} color="fg.muted" fontWeight="medium" fontFamily="body">≈ HK$</Text>
-                            {monthlyExpenseHKD.toFixed(2)}
-                        </Flex>
-                        <Text fontSize={{ base: '10px', md: 'xs' }} color="fg.muted" mt={2} fontWeight="medium">
-                            基於目前訂閱服務推算
-                        </Text>
-                    </Box>
-                </Box>
+                <Card>
+                    <div className="space-y-1.5 p-4">
+                        <p className="text-xs font-medium text-foreground-muted">
+                            低水位預警帳號
+                        </p>
+                        {accountsLoading ? (
+                            <Skeleton className="h-8 w-20 rounded-sm" />
+                        ) : (
+                            <div className="flex items-center gap-2">
+                                <span className="font-mono text-2xl font-semibold tabular-nums text-foreground-intense">
+                                    {lowBalanceItems.length}
+                                </span>
+                                <span
+                                    aria-hidden="true"
+                                    className={`size-1.5 rounded-full ${
+                                        lowBalanceItems.length > 0 ? 'bg-error' : 'bg-success'
+                                    }`}
+                                />
+                            </div>
+                        )}
+                        <p className="text-xs text-foreground-muted">
+                            {lowBalanceItems.length > 0
+                                ? 'Runway 小於 2 個月需補值'
+                                : '所有帳號水位正常'}
+                        </p>
+                    </div>
+                </Card>
 
-                {/* Balance Trend Chart */}
-                <BalanceTrendChart data={balanceTrendData} currency="HK$" />
-            </Grid>
+                <Card>
+                    <div className="space-y-1.5 p-4">
+                        <p className="text-xs font-medium text-foreground-muted">
+                            即將生效調價
+                        </p>
+                        {accountsLoading ? (
+                            <Skeleton className="h-8 w-20 rounded-sm" />
+                        ) : (
+                            <p className="font-mono text-2xl font-semibold tabular-nums text-foreground-intense">
+                                {upcomingPriceIncreases.length}
+                            </p>
+                        )}
+                        <p className="text-xs text-foreground-muted">
+                            未來預計變更費率之訂閱
+                        </p>
+                    </div>
+                </Card>
+            </section>
 
-            <Grid gap={6} templateColumns={{ lg: 'repeat(2, 1fr)' }} id="warnings-section">
-                {/* Low Balance Warning */}
-                <VStack gap={5} align="stretch">
-                    <Flex alignItems="center" gap={3} borderBottom="1px solid" borderColor="border.default" pb={3}>
-                        <Box p={2} bg="red.subtle" rounded="lg">
-                            <Box as={AlertTriangle} w={5} h={5} color="fg.error" />
-                        </Box>
-                        <Text fontSize="xl" fontWeight="bold" color="fg.emphasized" letterSpacing="tight">
-                            低餘額警告
-                        </Text>
-                    </Flex>
+            {/* 主視覺區（非對稱 8/4 佈局） */}
+            <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+                <div className="lg:col-span-8">
+                    <BalanceTrendChart data={trendData} loading={trendLoading} />
+                </div>
 
-                    {lowBalanceAccounts.length === 0 ? (
-                        <EmptyState.Root size="sm">
-                            <EmptyState.Content>
-                                <EmptyState.Indicator>
-                                    <Icon as={CheckCircle} />
-                                </EmptyState.Indicator>
-                                <VStack textAlign="center" gap={1}>
-                                    <EmptyState.Title>所有帳號餘額充足</EmptyState.Title>
-                                </VStack>
-                            </EmptyState.Content>
-                        </EmptyState.Root>
-                    ) : (
-                        <Grid gap={3} templateColumns={{ md: 'repeat(2, 1fr)' }}>
-                            {lowBalanceAccounts.map((acc: any) => (
-                                <WarningCard key={acc.id} account={acc} />
-                            ))}
-                        </Grid>
-                    )}
-                </VStack>
-
-                {/* Upcoming Price Increases */}
-                <VStack gap={5} align="stretch">
-                    <Flex alignItems="center" gap={3} borderBottom="1px solid" borderColor="border.default" pb={3}>
-                        <Box p={2} bg="orange.subtle" rounded="lg">
-                            <Box as={BellRing} w={5} h={5} color="fg.warning" />
-                        </Box>
-                        <Text fontSize="xl" fontWeight="bold" color="fg.emphasized" letterSpacing="tight">
-                            即將生效的調價
-                        </Text>
-                    </Flex>
-
-                    {upcomingPriceIncreases.length === 0 ? (
-                        <EmptyState.Root size="sm">
-                            <EmptyState.Content>
-                                <EmptyState.Indicator>
-                                    <Icon as={CheckCircle} />
-                                </EmptyState.Indicator>
-                                <VStack textAlign="center" gap={1}>
-                                    <EmptyState.Title>目前無即將生效的漲價</EmptyState.Title>
-                                </VStack>
-                            </EmptyState.Content>
-                        </EmptyState.Root>
-                    ) : (
-                        <VStack gap={3} align="stretch">
-                            {upcomingPriceIncreases.map(s => (
-                                <Box
-                                    key={s.id}
-                                    p={4}
-                                    rounded="xl"
-                                    border="1px solid"
-                                    borderColor="orange.emphasized"
-                                    bg="orange.subtle"
-                                    backdropFilter="blur(12px)"
-                                    display="flex"
-                                    flexDirection="column"
-                                    gap={3}
-                                    _hover={{ bg: "orange.muted" }}
-                                    transition="all"
+                <div className="flex flex-col gap-6 lg:col-span-4">
+                    {/* 低水位預警清單 */}
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <CardTitle render={<h2 />} className="text-base font-semibold">
+                                    低水位預警清單
+                                </CardTitle>
+                                <Badge
+                                    variant={lowBalanceItems.length > 0 ? 'error' : 'success'}
+                                    size="sm"
                                 >
-                                    <Flex justify="space-between" alignItems="start">
-                                        <VStack align="start" gap={0}>
-                                            <Text fontWeight="bold" color="orange.emphasized" fontSize={{ base: 'sm', md: 'md' }}>{s.service_name}</Text>
-                                            <Text fontSize="10px" color="fg.muted" fontFamily="mono">{s.apple_id}</Text>
-                                        </VStack>
-                                        <Text
-                                            fontSize="10px"
-                                            fontWeight="bold"
-                                            color="orange.emphasized"
-                                            bg="orange.subtle"
-                                            px={2}
-                                            py={0.5}
-                                            rounded="sm"
-                                            border="1px solid"
-                                            borderColor="orange.emphasized"
-                                            textTransform="uppercase"
-                                        >
-                                            {new Date(s.effective_date!).toLocaleDateString()}
-                                        </Text>
-                                    </Flex>
-                                    <Flex justify="space-between" alignItems="center" bg="bg.muted" p={2} rounded="lg" border="1px solid" borderColor="border.muted">
-                                        <Text fontSize="xs" fontFamily="mono" fontVariantNumeric="tabular-nums" color="fg.muted" textDecoration="line-through">
-                                            {s.currency} {(s.base_price ?? 0).toFixed(2)}
-                                        </Text>
-                                        <Flex alignItems="center" gap={1.5} color="fg.warning" fontWeight="bold" fontFamily="mono" fontVariantNumeric="tabular-nums" fontSize={{ base: 'sm', md: 'md' }}>
-                                            <Box as={TrendingUp} w={3.5} h={3.5} />
-                                            {s.currency} {s.next_price ? s.next_price.toFixed(2) : '0.00'}
-                                        </Flex>
-                                    </Flex>
-                                </Box>
-                            ))}
-                        </VStack>
-                    )}
-                </VStack>
-            </Grid>
-        </VStack>
+                                    <span className="font-mono tabular-nums">
+                                        {lowBalanceItems.length}
+                                    </span>
+                                </Badge>
+                            </div>
+                            <CardDescription>
+                                剩餘可用月數小於 2 個月之儲值帳號
+                            </CardDescription>
+                        </CardHeader>
+
+                        <div className="space-y-3 px-4 pb-4">
+                            {accountsLoading ? (
+                                <Skeleton className="h-24 w-full rounded-md" />
+                            ) : lowBalanceItems.length === 0 ? (
+                                <div className="flex items-center gap-2 rounded-lg border border-border-muted bg-background-subtle px-3.5 py-4 text-sm text-foreground-muted">
+                                    <CheckCircle2
+                                        size={16}
+                                        strokeWidth={1.5}
+                                        className="shrink-0 text-success-emphasis"
+                                    />
+                                    <span>所有帳號餘額水位充足</span>
+                                </div>
+                            ) : (
+                                lowBalanceItems.map((item) => (
+                                    <WarningCard key={item.account.id} item={item} />
+                                ))
+                            )}
+                        </div>
+                    </Card>
+
+                    {/* 即將生效調價清單 */}
+                    <Card>
+                        <CardHeader className="pb-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <CardTitle render={<h2 />} className="text-base font-semibold">
+                                    即將生效調價
+                                </CardTitle>
+                                <Badge
+                                    variant={upcomingPriceIncreases.length > 0 ? 'warning' : 'outline'}
+                                    size="sm"
+                                >
+                                    <span className="font-mono tabular-nums">
+                                        {upcomingPriceIncreases.length}
+                                    </span>
+                                </Badge>
+                            </div>
+                            <CardDescription>
+                                依各訂閱獨立設定之未來費率排程
+                            </CardDescription>
+                        </CardHeader>
+
+                        <div className="space-y-2.5 px-4 pb-4">
+                            {accountsLoading ? (
+                                <Skeleton className="h-24 w-full rounded-md" />
+                            ) : upcomingPriceIncreases.length === 0 ? (
+                                <div className="flex items-center gap-2 rounded-lg border border-border-muted bg-background-subtle px-3.5 py-4 text-sm text-foreground-muted">
+                                    <CheckCircle2
+                                        size={16}
+                                        strokeWidth={1.5}
+                                        className="shrink-0 text-success-emphasis"
+                                    />
+                                    <span>目前無即將生效的調價排程</span>
+                                </div>
+                            ) : (
+                                upcomingPriceIncreases.map((item) => (
+                                    <div
+                                        key={item.id}
+                                        className="rounded-lg border border-border bg-background-subtle p-3"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <p className="truncate text-sm font-medium text-foreground-intense">
+                                                    {item.service_name}
+                                                </p>
+                                                <p className="mt-0.5 truncate font-mono text-xs tabular-nums text-foreground-muted">
+                                                    {item.apple_id}
+                                                </p>
+                                            </div>
+                                            <Badge variant="warning" size="sm">
+                                                <span className="font-mono tabular-nums">
+                                                    {formatDate(item.effective_date)}
+                                                </span>
+                                            </Badge>
+                                        </div>
+
+                                        <div className="mt-2.5 flex items-center justify-between border-t border-border-muted pt-2 text-xs">
+                                            <span className="font-mono tabular-nums text-foreground-muted line-through">
+                                                {formatCurrency(item.base_price, item.currency)}
+                                            </span>
+                                            <div className="flex items-center gap-1.5 font-mono font-semibold tabular-nums text-warning-emphasis">
+                                                <ArrowRight size={14} strokeWidth={1.5} />
+                                                <span>
+                                                    {formatCurrency(item.next_price, item.currency)}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    </Card>
+                </div>
+            </section>
+        </div>
     );
 }

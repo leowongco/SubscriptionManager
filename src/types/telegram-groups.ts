@@ -1,4 +1,4 @@
-// Telegram Group 相關類型定義
+// Telegram 群組與帳單週期相關類型定義
 
 export interface TelegramGroup {
   id: string;
@@ -11,6 +11,11 @@ export interface TelegramGroup {
   notes: string | null;
   created_at: string;
   account_count?: number;
+  // 後端列表 API 聚合回傳的當前進行中週期收款進度
+  active_cycle_id?: string | null;
+  paid_members?: number;
+  total_members?: number;
+  active_cycle_amount?: number | null;
 }
 
 export interface BillingCycle {
@@ -22,6 +27,7 @@ export interface BillingCycle {
   status: 'active' | 'completed' | 'refunded';
   created_at: string;
   last_group_reminded_at?: string | null;
+  member_count?: number;
   member_payments?: MemberPayment[];
 }
 
@@ -29,21 +35,21 @@ export interface MemberPayment {
   id: string;
   billing_cycle_id: string;
   member_id: string;
+  account_id?: string;
   amount: number;
-  paid: boolean;
+  paid: boolean | number;
   paid_at: string | null;
-  refund_amount: number | null;
-  refund_at: string | null;
+  refund_amount?: number | null;
+  refunded_at?: string | null;
   // 成員在 Telegram bot 裡自己按「我已繳費」回報的時間；只是回報，不代表已確認收款，
   // 要靠管理員按「確認收款」才會真的變成 paid。
-  payment_reported_at: string | null;
-  last_reminded_at: string | null;
+  payment_reported_at?: string | null;
+  last_reminded_at?: string | null;
   created_at: string;
-  // 關聯數據
   member?: {
     id: string;
     email: string;
-    memo: string | null;
+    memo?: string | null;
   };
 }
 
@@ -61,6 +67,8 @@ export interface SubscriptionWithMembers {
   start_date: string | null;
   service_name: string;
   base_price: number;
+  next_price?: number | null;
+  effective_date?: string | null;
   currency: string;
   cycle: string;
   apple_id: string | null;
@@ -72,7 +80,7 @@ export interface Member {
   id: string;
   subscription_id: string | null;
   email: string;
-  payment_status: boolean;
+  payment_status: boolean | number;
   memo: string | null;
   telegram_chat_id: string | null;
   telegram_bound_at: string | null;
@@ -104,10 +112,9 @@ export interface CreateBillingCycleRequest {
   amount_per_member: number;
 }
 
-// 統計數據類型
-export interface GroupStats {
-  totalGroups: number;
-  activeGroups: number;
-  totalRevenue: number;
-  collectedRevenue: number;
+export interface UpdateBillingCycleRequest {
+  start_date?: string;
+  end_date?: string;
+  amount_per_member?: number;
+  status?: 'active' | 'completed' | 'refunded';
 }

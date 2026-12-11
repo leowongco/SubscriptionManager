@@ -1,20 +1,32 @@
+import { useMemo } from 'react';
+import { AlertCircle, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { Alert, AlertDescription, AlertIcon, AlertTitle } from '@appica/ui-react/alert';
+import { Badge } from '@appica/ui-react/badge';
+import { Button } from '@appica/ui-react/button';
 import {
-  Box,
-  VStack,
-  HStack,
-  Text,
-  Badge,
-  Icon,
-  SimpleGrid,
-  Button,
-  Separator,
-} from '@chakra-ui/react';
-import { CreditCard, Wallet, AlertCircle, CheckCircle2, XCircle } from 'lucide-react';
-import type { RechargePreview as RechargePreviewType } from '../../types/recharge';
+  Card,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@appica/ui-react/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@appica/ui-react/table';
+import { formatCurrency } from '@/lib/currency';
+import type { RechargePreview as RechargePreviewType } from '@/types/recharge';
 
 interface RechargePreviewProps {
   previews: RechargePreviewType[];
   totalAmount: number;
+  reason: string;
+  operator: string;
+  giftCard?: string;
   onConfirm: () => void;
   onCancel: () => void;
   loading?: boolean;
@@ -23,161 +35,167 @@ interface RechargePreviewProps {
 export default function RechargePreview({
   previews,
   totalAmount,
+  reason,
+  operator,
+  giftCard,
   onConfirm,
   onCancel,
   loading = false,
 }: RechargePreviewProps) {
+  const distinctCurrencies = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of previews) {
+      const code = p.currency || 'HKD';
+      map.set(code, (map.get(code) ?? 0) + 1);
+    }
+    return [...map.entries()];
+  }, [previews]);
+
+  const hasCurrencyMismatch = distinctCurrencies.length > 1;
+  const singleCurrency =
+    distinctCurrencies.length === 1 ? distinctCurrencies[0][0] : 'HKD';
+
   if (previews.length === 0) {
     return (
-      <Box
-        bg="bg.panel"
-        border="1px solid"
-        borderColor="border.default"
-        borderRadius="xl"
-        p={6}
-      >
-        <VStack gap={4}>
-          <Icon as={AlertCircle} color="fg.warning" boxSize={8} />
-          <Text color="fg.muted">
-            請先選擇要加值的帳號
-          </Text>
-        </VStack>
-      </Box>
+      <Card frame={false} inset={false} className="border-border bg-background-subtle rounded-xl">
+        <div className="flex flex-col items-center justify-center gap-3 p-10 text-center">
+          <AlertCircle size={24} strokeWidth={1.5} className="text-warning-emphasis" />
+          <p className="text-sm text-foreground-muted">請先選擇要加值的帳號</p>
+          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+            返回選擇
+          </Button>
+        </div>
+      </Card>
     );
   }
 
   return (
-    <Box
-      bg="bg.panel"
-      border="1px solid"
-      borderColor="border.default"
-      borderRadius="xl"
-      overflow="hidden"
-    >
-      {/* Header */}
-      <Box p={6} borderBottom="1px solid" borderColor="border.default">
-        <VStack gap={4} align="stretch">
-          <HStack justify="space-between">
-            <HStack gap={2}>
-              <Icon as={CreditCard} color="blue.400" />
-              <Text color="fg.default" fontSize="lg" fontWeight="bold">
-                加值預覽
-              </Text>
-            </HStack>
-            <Badge colorPalette="green" variant="solid" fontSize="sm">
-              {previews.length} 個帳號
-            </Badge>
-          </HStack>
+    <Card frame={false} inset={false} className="border-border bg-background-subtle rounded-xl">
+      <CardHeader className="border-b border-border p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle render={<h2 />} className="text-base font-semibold">
+              確認批次加值預覽
+            </CardTitle>
+            <CardDescription className="text-xs">
+              送出後將以交易式寫入更新帳號餘額、帳本明細與稽核紀錄。
+            </CardDescription>
+          </div>
+          <Badge variant={hasCurrencyMismatch ? 'error' : 'success'} size="md" className="font-mono tabular-nums">
+            {previews.length} 個帳號
+          </Badge>
+        </div>
 
-          {/* 總金額統計 */}
-          <Box
-            bg="bg.subtle"
-            border="1px solid"
-            borderColor="green.500"
-            borderRadius="lg"
-            p={4}
-          >
-            <HStack justify="space-between">
-              <HStack gap={2}>
-                <Icon as={Wallet} color="fg.success" />
-                <Text color="fg.muted" fontSize="sm">
-                  總加值金額
-                </Text>
-              </HStack>
-              <Text color="fg.success" fontSize="xl" fontWeight="bold">
-                ${totalAmount.toFixed(2)}
-              </Text>
-            </HStack>
-          </Box>
-        </VStack>
-      </Box>
+        {/* 幣別不一致警示（前端雙重阻擋） */}
+        {hasCurrencyMismatch && (
+          <Alert variant="error" className="mt-3">
+            <AlertIcon>
+              <AlertCircle size={16} strokeWidth={1.5} />
+            </AlertIcon>
+            <AlertTitle>幣別不一致，無法執行批次加值</AlertTitle>
+            <AlertDescription>
+              本次選取包含不同地區貨幣：
+              <span className="font-mono font-medium">
+                {distinctCurrencies
+                  .map(([code, count]) => `${code} (${count})`)
+                  .join('、')}
+              </span>
+              。同一筆加值金額不可套用至不同幣別帳號，請返回修改選取。
+            </AlertDescription>
+          </Alert>
+        )}
 
-      {/* 帳號列表 */}
-      <Box p={6}>
-        <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} gap={3}>
-          {previews.map((preview) => (
-            <Box
-              key={preview.account_id}
-              p={4}
-              bg="bg.subtle"
-              borderRadius="lg"
-              border="1px solid"
-              borderColor="border.default"
-            >
-              <VStack gap={2} align="stretch">
-                {/* Apple ID */}
-                <Text color="fg.default" fontSize="sm" fontWeight="medium">
-                  {preview.apple_id || '未知帳號'}
-                </Text>
+        {/* 批次參數摘要 */}
+        <div className="mt-3 grid grid-cols-1 gap-3 rounded-lg border border-border bg-background p-4 sm:grid-cols-4">
+          <div>
+            <p className="text-xs text-foreground-muted">加值原因</p>
+            <p className="mt-0.5 truncate text-sm font-medium text-foreground-intense">
+              {reason}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-foreground-muted">操作者</p>
+            <p className="mt-0.5 truncate font-mono text-sm font-medium text-foreground-intense">
+              {operator}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-foreground-muted">禮品卡序號 / 備註</p>
+            <p className="mt-0.5 truncate font-mono text-sm text-foreground">
+              {giftCard?.trim() ? giftCard : '—'}
+            </p>
+          </div>
+          <div className="sm:text-right">
+            <p className="text-xs text-foreground-muted">預計加值總額</p>
+            <p className="mt-0.5 font-mono text-base font-semibold text-success-emphasis tabular-nums">
+              {hasCurrencyMismatch
+                ? '幣別不一致'
+                : formatCurrency(totalAmount, singleCurrency)}
+            </p>
+          </div>
+        </div>
+      </CardHeader>
 
-                <Separator borderColor="border.default" />
+      <div className="overflow-x-auto">
+        <Table size="md" hoverableRows>
+          <TableHeader>
+            <TableRow>
+              <TableHead>帳號</TableHead>
+              <TableHead>地區幣別</TableHead>
+              <TableHead className="text-right">目前餘額</TableHead>
+              <TableHead className="text-right">本次加值</TableHead>
+              <TableHead className="text-right">加值後餘額</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {previews.map((preview) => {
+              const curr = preview.currency || 'HKD';
+              return (
+                <TableRow key={preview.account_id}>
+                  <TableCell className="font-mono text-sm font-medium text-foreground-intense">
+                    {preview.apple_id || '未知帳號'}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline" size="xs" className="font-mono">
+                      {curr}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right font-mono text-foreground-muted tabular-nums">
+                    {formatCurrency(preview.current_balance, curr)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono font-medium text-success-emphasis tabular-nums">
+                    +{formatCurrency(preview.recharge_amount, curr)}
+                  </TableCell>
+                  <TableCell className="text-right font-mono font-semibold text-foreground-intense tabular-nums">
+                    {formatCurrency(preview.new_balance, curr)}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
 
-                {/* 目前餘額 */}
-                <HStack justify="space-between">
-                  <Text color="fg.muted" fontSize="xs">
-                    目前餘額
-                  </Text>
-                  <Text color="fg.muted" fontSize="sm">
-                    ${preview.current_balance.toFixed(2)}
-                  </Text>
-                </HStack>
-
-                {/* 加值金額 */}
-                <HStack justify="space-between">
-                  <Text color="blue.400" fontSize="xs">
-                    加值金額
-                  </Text>
-                  <Text color="blue.400" fontSize="sm" fontWeight="medium">
-                    +${preview.recharge_amount.toFixed(2)}
-                  </Text>
-                </HStack>
-
-                <Separator borderColor="border.default" />
-
-                {/* 加值後餘額 */}
-                <HStack justify="space-between">
-                  <Text color="fg.success" fontSize="xs" fontWeight="medium">
-                    加值後餘額
-                  </Text>
-                  <Text color="fg.success" fontSize="sm" fontWeight="bold">
-                    ${preview.new_balance.toFixed(2)}
-                  </Text>
-                </HStack>
-              </VStack>
-            </Box>
-          ))}
-        </SimpleGrid>
-      </Box>
-
-      {/* 操作按鈕 */}
-      <Box p={6} borderTop="1px solid" borderColor="border.default">
-        <HStack gap={4} justify="flex-end">
-          <Button
-            variant="outline"
-            onClick={onCancel}
-            disabled={loading}
-            borderColor="border.emphasized"
-            color="fg.muted"
-            _hover={{
-              bg: 'bg.hover',
-              borderColor: 'border.default',
-            }}
-          >
-            <Icon as={XCircle} mr={2} />
-            取消
-          </Button>
-          <Button
-            colorPalette="green"
-            onClick={onConfirm}
-            disabled={loading}
-            loading={loading}
-            loadingText="處理中..."
-          >
-            <Icon as={CheckCircle2} mr={2} />
-            確認加值
-          </Button>
-        </HStack>
-      </Box>
-    </Box>
+      <CardFooter className="justify-end gap-3 border-t border-border p-5">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          disabled={loading}
+        >
+          <ArrowLeft size={16} strokeWidth={1.5} data-icon="start" />
+          返回修改
+        </Button>
+        <Button
+          type="button"
+          variant="primary"
+          onClick={onConfirm}
+          disabled={loading || hasCurrencyMismatch}
+        >
+          <CheckCircle2 size={16} strokeWidth={1.5} data-icon="start" />
+          {loading ? '處理中...' : '確認執行加值'}
+        </Button>
+      </CardFooter>
+    </Card>
   );
 }

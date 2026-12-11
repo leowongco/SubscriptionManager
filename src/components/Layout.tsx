@@ -1,301 +1,249 @@
-import { Outlet, Link, useLocation } from 'react-router-dom';
-import { Home, Users, Settings, CreditCard, Menu, X, Apple, MessageCircle, Moon, Sun, LogOut } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import {
-  Box,
-  Flex,
-  VStack,
-  HStack,
-  Text,
-  IconButton,
+  Apple,
+  CreditCard,
+  Home,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Moon,
+  Search,
+  Settings,
+  Sun,
+  User,
+  Users,
+} from 'lucide-react';
+import { Button } from '@appica/ui-react/button';
+import {
   Drawer,
-  DrawerContent,
-  DrawerHeader,
   DrawerBody,
+  DrawerContent,
   DrawerFooter,
-  DrawerCloseTrigger,
-  Portal,
-} from '@chakra-ui/react';
-import { useColorMode, useColorModeValue } from '@/components/ui/color-mode';
+  DrawerHeader,
+  DrawerTitle,
+} from '@appica/ui-react/drawer';
+import { useTheme } from '@appica/ui-react/hooks/use-theme';
+import { Kbd, KbdGroup } from '@appica/ui-react/kbd';
+import {
+  Navigation,
+  NavigationItem,
+  NavigationLink,
+  NavigationList,
+} from '@appica/ui-react/navigation';
+import { CommandMenu } from '@/components/CommandMenu';
 import { useAuth } from '@/context/AuthContext';
+import pkg from '../../package.json';
+
+const NAVIGATION_ITEMS = [
+  { name: '綜合儀表板', href: '/', icon: Home },
+  { name: 'Apple ID 管理', href: '/accounts', icon: Apple },
+  { name: 'Telegram 群組', href: '/groups', icon: MessageCircle },
+  { name: '訂閱關係對應', href: '/mapping', icon: Users },
+  { name: '服務與定價', href: '/services', icon: Settings },
+  { name: '批次禮品卡加值', href: '/recharge', icon: CreditCard },
+] as const;
+
+function resolveActiveHref(pathname: string): string {
+  if (pathname.startsWith('/groups')) {
+    return '/groups';
+  }
+  const matched = NAVIGATION_ITEMS.find((item) => item.href === pathname);
+  return matched ? matched.href : '/';
+}
+
+function ThemeToggleButton() {
+  const { resolvedTheme, setTheme, mounted } = useTheme();
+
+  if (!mounted) {
+    return (
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label="切換深淺色主題"
+        disabled
+      />
+    );
+  }
+
+  const isDark = resolvedTheme === 'dark';
+
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label="切換深淺色主題"
+      onClick={() => setTheme(isDark ? 'light' : 'dark')}
+    >
+      {isDark ? <Sun size={16} strokeWidth={1.5} /> : <Moon size={16} strokeWidth={1.5} />}
+    </Button>
+  );
+}
 
 export default function Layout() {
-    const [open, setOpen] = useState(false);
-    const location = useLocation();
-    const { colorMode, toggleColorMode } = useColorMode();
-    const { logout } = useAuth();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const location = useLocation();
+  const { username, logout } = useAuth();
 
-    // Color mode values
-    const bgColor = useColorModeValue('gray.50', 'gray.900');
-    const textColor = useColorModeValue('gray.900', 'white');
-    const sidebarBg = useColorModeValue('white', 'gray.800');
-    const sidebarBorder = useColorModeValue('gray.200', 'gray.700');
-    const navItemBgActive = useColorModeValue('blue.50', 'blue.950');
-    const navItemColorActive = useColorModeValue('blue.600', 'blue.300');
-    const navItemBorderActive = useColorModeValue('blue.200', 'blue.800');
-    const navItemColor = useColorModeValue('gray.600', 'gray.300');
-    const navItemHoverBg = useColorModeValue('gray.100', 'gray.700');
-    const navItemHoverColor = useColorModeValue('gray.900', 'white');
-    const mobileHeaderBg = useColorModeValue('rgba(255, 255, 255, 0.8)', 'rgba(31, 41, 55, 0.8)');
-    const drawerBg = useColorModeValue('white', 'gray.800');
-    const focusRingColor = useColorModeValue('blue.500', 'blue.400');
+  const activeHref = resolveActiveHref(location.pathname);
 
-    // Close menu when route changes
-    useEffect(() => {
-        setOpen(false);
-    }, [location.pathname]);
+  const navList = (onItemClick?: () => void) => (
+    <Navigation orientation="vertical" variant="pill" size="md" activeLink={activeHref}>
+      <NavigationList className="flex flex-col gap-1">
+        {NAVIGATION_ITEMS.map((item) => {
+          const ItemIcon = item.icon;
+          return (
+            <NavigationItem key={item.href}>
+              <NavigationLink
+                value={item.href}
+                onClick={onItemClick}
+                render={<Link to={item.href} />}
+                className="h-9 w-full justify-start gap-2.5 rounded-md border border-transparent px-3 text-sm text-foreground-muted data-active:border-border data-active:font-medium data-active:text-foreground-intense"
+              >
+                <ItemIcon size={16} strokeWidth={1.5} className="shrink-0" />
+                <span className="truncate">{item.name}</span>
+              </NavigationLink>
+            </NavigationItem>
+          );
+        })}
+      </NavigationList>
+    </Navigation>
+  );
 
-    const navigation = [
-        { name: '綜合儀表板', href: '/', icon: Home },
-        { name: 'Apple ID 管理', href: '/accounts', icon: Apple },
-        { name: 'Telegram 群組', href: '/groups', icon: MessageCircle },
-        { name: '訂閱關係對應', href: '/mapping', icon: Users },
-        { name: '服務與定價管理', href: '/services', icon: Settings },
-        { name: '批次禮品卡加值', href: '/recharge', icon: CreditCard },
-    ];
+  return (
+    <div className="flex min-h-screen bg-background text-foreground">
+      <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} />
 
-    const isActive = (href: string) => {
-        if (href === '/groups') {
-            return location.pathname.startsWith('/groups');
-        }
-        return location.pathname === href;
-    };
+      {/* 桌面左側固定側邊欄 */}
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-border bg-background-subtle md:flex">
+        <div className="flex items-center justify-between gap-2 px-4 pt-5 pb-3">
+          <Link
+            to="/"
+            className="truncate text-sm font-semibold tracking-tight text-foreground-intense outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Subscription Master
+          </Link>
+          <ThemeToggleButton />
+        </div>
 
-    return (
-        <Flex minH="100vh" bg={bgColor} color={textColor}>
-            {/* Sidebar (Desktop) */}
-            <Box
-                w={{ base: '48', md: '56', lg: '64' }}
-                bg={sidebarBg}
-                borderRight="1px"
-                borderColor={sidebarBorder}
-                display={{ base: 'none', md: 'flex' }}
-                flexDirection="column"
-                flexShrink={0}
+        <div className="px-3 pb-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setCommandOpen(true)}
+            className="h-9 w-full justify-between px-3 font-normal text-foreground-muted"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search size={14} strokeWidth={1.5} data-icon="start" />
+              <span>快速搜尋</span>
+            </span>
+            <KbdGroup size="sm" data-icon="end">
+              <Kbd>⌘</Kbd>
+              <Kbd>K</Kbd>
+            </KbdGroup>
+          </Button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-3 py-1">{navList()}</div>
+
+        <div className="border-t border-border px-3 py-3">
+          <div className="mb-2 flex items-center gap-2 px-2 text-xs text-foreground-muted">
+            <User size={14} strokeWidth={1.5} className="shrink-0" />
+            <span className="truncate font-medium text-foreground">
+              {username || '管理員'}
+            </span>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void logout()}
+            className="h-9 w-full justify-start px-2 text-foreground-muted hover:text-error-emphasis"
+          >
+            <LogOut size={16} strokeWidth={1.5} data-icon="start" />
+            登出系統
+          </Button>
+          <p className="mt-2 px-2 font-mono text-xs text-foreground-subtle tabular-nums">
+            v{pkg.version}
+          </p>
+        </div>
+      </aside>
+
+      {/* 右側主工作區 */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* 行動端頂欄 */}
+        <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-background px-4 md:hidden">
+          <Link
+            to="/"
+            className="truncate text-sm font-semibold tracking-tight text-foreground-intense"
+          >
+            Subscription Master
+          </Link>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="開啟快速搜尋"
+              onClick={() => setCommandOpen(true)}
             >
-                <Box p={6}>
-                    <HStack justify="space-between" align="center">
-                        <Text
-                            fontSize="xl"
-                            fontWeight="black"
-                            color="blue.400"
-                            letterSpacing="tight"
-                        >
-                            Subscription Master
-                        </Text>
-                        <IconButton
-                            aria-label="切換主題"
-                            onClick={toggleColorMode}
-                            variant="ghost"
-                            size="sm"
-                            color={navItemColor}
-                            _hover={{ color: navItemHoverColor, bg: navItemHoverBg }}
-                        >
-                            {colorMode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-                        </IconButton>
-                    </HStack>
-                </Box>
-                <VStack as="nav" flex={1} px={4} gap={2} mt={4} align="stretch">
-                    {navigation.map((item) => (
-                        <Link
-                            key={item.name}
-                            to={item.href}
-                            style={{ textDecoration: 'none' }}
-                        >
-                            <Box
-                                display="flex"
-                                alignItems="center"
-                                gap={3}
-                                px={3}
-                                py={2.5}
-                                rounded="xl"
-                                transition="all 0.2s"
-                                fontSize="sm"
-                                fontWeight="semibold"
-                                bg={isActive(item.href) ? navItemBgActive : 'transparent'}
-                                color={isActive(item.href) ? navItemColorActive : navItemColor}
-                                border={isActive(item.href) ? '1px solid' : 'none'}
-                                borderColor={isActive(item.href) ? navItemBorderActive : 'transparent'}
-                                _hover={{
-                                    color: isActive(item.href) ? navItemColorActive : navItemHoverColor,
-                                    bg: isActive(item.href) ? navItemBgActive : navItemHoverBg,
-                                }}
-                                _focusVisible={{
-                                    outline: '2px solid',
-                                    outlineColor: focusRingColor,
-                                    outlineOffset: '2px',
-                                }}
-                            >
-                                <Box as={item.icon} w={5} h={5} />
-                                {item.name}
-                            </Box>
-                        </Link>
-                    ))}
-                </VStack>
-                <Box p={4} borderTop="1px" borderColor={sidebarBorder} bg={useColorModeValue('gray.50', 'rgba(3, 7, 18, 0.2)')}>
-                    <Box
-                        as="button"
-                        onClick={logout}
-                        display="flex"
-                        alignItems="center"
-                        gap={2}
-                        w="full"
-                        px={3}
-                        py={2}
-                        rounded="lg"
-                        fontSize="sm"
-                        fontWeight="semibold"
-                        color={navItemColor}
-                        _hover={{ color: 'red.400', bg: navItemHoverBg }}
-                        transition="all 0.2s"
-                    >
-                        <Box as={LogOut} w={4} h={4} />
-                        登出
-                    </Box>
-                    <Text fontSize="10px" color={navItemColor} textAlign="center" textTransform="uppercase" letterSpacing="widest" fontWeight="black" mt={3}>
-                        Version 1.0.0
-                    </Text>
-                </Box>
-            </Box>
+              <Search size={16} strokeWidth={1.5} />
+            </Button>
+            <ThemeToggleButton />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="開啟導航選單"
+              onClick={() => setDrawerOpen(true)}
+            >
+              <Menu size={16} strokeWidth={1.5} />
+            </Button>
+          </div>
+        </header>
 
-            {/* Main Content Area */}
-            <Flex flex={1} flexDirection="column" minW={0}>
-                {/* Mobile Header */}
-                <Box
-                    display={{ base: 'flex', md: 'none' }}
-                    h={16}
-                    borderBottom="1px"
-                    borderColor={sidebarBorder}
-                    alignItems="center"
-                    justifyContent="space-between"
-                    px={6}
-                    bg={mobileHeaderBg}
-                    position="sticky"
-                    top={0}
-                    zIndex={50}
-                >
-                    <Text
-                        fontSize="lg"
-                        fontWeight="black"
-                        color="blue.400"
-                    >
-                        Sub Master
-                    </Text>
-                    <HStack gap={2}>
-                        <IconButton
-                            aria-label="切換主題"
-                            onClick={toggleColorMode}
-                            variant="ghost"
-                            color={navItemColor}
-                            _hover={{ color: navItemHoverColor }}
-                        >
-                            {colorMode === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
-                        </IconButton>
-                        <IconButton
-                            aria-label="Open menu"
-                            variant="ghost"
-                            color={navItemColor}
-                            _hover={{ color: navItemHoverColor }}
-                            onClick={() => setOpen(true)}
-                        >
-                            <Menu />
-                        </IconButton>
-                    </HStack>
-                </Box>
+        {/* 行動端側滑選單 */}
+        <Drawer side="right" open={drawerOpen} onOpenChange={setDrawerOpen}>
+          <DrawerContent frame={false} closeLabel="關閉選單" className="flex w-72 flex-col p-0">
+            <DrawerHeader className="border-b border-border px-4 py-3">
+              <DrawerTitle className="text-sm font-semibold text-foreground-intense">
+                導航選單
+              </DrawerTitle>
+            </DrawerHeader>
+            <DrawerBody className="flex-1 overflow-y-auto px-3 py-4">
+              {navList(() => setDrawerOpen(false))}
+            </DrawerBody>
+            <DrawerFooter className="flex flex-col items-stretch gap-2 border-t border-border px-4 py-3">
+              <div className="flex items-center gap-2 px-1 text-xs text-foreground-muted">
+                <User size={14} strokeWidth={1.5} className="shrink-0" />
+                <span className="truncate font-medium text-foreground">
+                  {username || '管理員'}
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  void logout();
+                }}
+                className="h-9 w-full justify-start px-2 text-foreground-muted hover:text-error-emphasis"
+              >
+                <LogOut size={16} strokeWidth={1.5} data-icon="start" />
+                登出系統
+              </Button>
+              <p className="px-1 font-mono text-xs text-foreground-subtle tabular-nums">
+                v{pkg.version}
+              </p>
+            </DrawerFooter>
+          </DrawerContent>
+        </Drawer>
 
-                {/* Mobile Drawer */}
-                <Drawer.Root open={open} onOpenChange={(e) => setOpen(e.open)} placement="end" size="xs">
-                    <Portal>
-                        <Drawer.Backdrop bg="rgba(0, 0, 0, 0.6)" backdropFilter="blur(4px)" />
-                    </Portal>
-                    <Portal>
-                      <Drawer.Positioner>
-                        <DrawerContent bg={drawerBg} borderColor={sidebarBorder} borderLeft="1px">
-                            <DrawerHeader borderBottom="1px" borderColor={sidebarBorder}>
-                                <HStack justify="space-between">
-                                    <Text fontWeight="black" color={navItemColor} letterSpacing="wider">
-                                        選單
-                                    </Text>
-                                    <DrawerCloseTrigger asChild>
-                                        <IconButton
-                                            aria-label="Close menu"
-                                            variant="ghost"
-                                            color={navItemColor}
-                                            _hover={{ color: navItemHoverColor }}
-                                        >
-                                            <X />
-                                        </IconButton>
-                                    </DrawerCloseTrigger>
-                                </HStack>
-                            </DrawerHeader>
-                            <DrawerBody py={6}>
-                                <VStack gap={3} align="stretch">
-                                    {navigation.map((item) => (
-                                        <Link
-                                            key={item.name}
-                                            to={item.href}
-                                            style={{ textDecoration: 'none' }}
-                                            onClick={() => setOpen(false)}
-                                        >
-                                            <Box
-                                                display="flex"
-                                                alignItems="center"
-                                                gap={4}
-                                                px={4}
-                                                py={3.5}
-                                                rounded="2xl"
-                                                transition="all 0.2s"
-                                                fontSize="sm"
-                                                fontWeight="bold"
-                                                bg={isActive(item.href) ? navItemBgActive : 'transparent'}
-                                                color={isActive(item.href) ? navItemColorActive : navItemColor}
-                                                border={isActive(item.href) ? '1px solid' : 'none'}
-                                                borderColor={isActive(item.href) ? navItemBorderActive : 'transparent'}
-                                                _hover={{
-                                                    color: isActive(item.href) ? navItemColorActive : navItemHoverColor,
-                                                    bg: isActive(item.href) ? navItemBgActive : navItemHoverBg,
-                                                }}
-                                            >
-                                                <Box as={item.icon} w={5} h={5} flexShrink={0} />
-                                                {item.name}
-                                            </Box>
-                                        </Link>
-                                    ))}
-                                </VStack>
-                            </DrawerBody>
-                            <DrawerFooter p={4} borderTop="1px" borderColor={sidebarBorder} bg={useColorModeValue('gray.50', 'rgba(3, 7, 18, 0.2)')} flexDirection="column">
-                                <Box
-                                    as="button"
-                                    onClick={logout}
-                                    display="flex"
-                                    alignItems="center"
-                                    gap={2}
-                                    w="full"
-                                    px={4}
-                                    py={2.5}
-                                    rounded="xl"
-                                    fontSize="sm"
-                                    fontWeight="bold"
-                                    color={navItemColor}
-                                    _hover={{ color: 'red.400', bg: navItemHoverBg }}
-                                    transition="all 0.2s"
-                                >
-                                    <Box as={LogOut} w={4} h={4} />
-                                    登出
-                                </Box>
-                                <Text fontSize="10px" color={navItemColor} textAlign="center" textTransform="uppercase" letterSpacing="widest" fontWeight="black" mt={3}>
-                                    Version 1.0.0
-                                </Text>
-                            </DrawerFooter>
-                        </DrawerContent>
-                      </Drawer.Positioner>
-                    </Portal>
-                </Drawer.Root>
-
-                <Box as="main" flex={1} p={{ base: 4, md: 8 }} overflowY="auto">
-                    <Outlet />
-                </Box>
-            </Flex>
-        </Flex>
-    );
+        {/* 頁面內容容器 */}
+        <main className="flex-1 bg-background">
+          <div className="mx-auto w-full max-w-[1440px] p-4 md:p-6 lg:p-8">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
+  );
 }

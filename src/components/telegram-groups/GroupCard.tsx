@@ -1,156 +1,192 @@
 import { Link } from 'react-router-dom';
-import { ExternalLink, Eye, Edit, Calendar } from 'lucide-react';
+import { Calendar, Edit, ExternalLink, Eye, Radio, Trash2 } from 'lucide-react';
 import {
-  Box,
-  Text,
-  VStack,
-  HStack,
-  Button,
-  Badge,
-} from '@chakra-ui/react';
+  Card,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@appica/ui-react/card';
+import { Badge } from '@appica/ui-react/badge';
+import { Button, buttonVariants } from '@appica/ui-react/button';
+import { Progress } from '@appica/ui-react/progress';
 import type { TelegramGroup } from '../../types/telegram-groups';
 
 interface GroupCardProps {
   group: TelegramGroup;
   onEdit?: (group: TelegramGroup) => void;
+  onDelete?: (group: TelegramGroup) => void;
 }
 
-const billingCycleLabels = {
+const CYCLE_LABELS: Record<TelegramGroup['billing_cycle_type'], string> = {
   monthly: '每月',
-  biannually: '半年',
-  yearly: '一年',
+  biannually: '每半年',
+  yearly: '每年',
 };
 
-const billingCycleColors = {
-  monthly: 'green',
-  biannually: 'blue',
-  yearly: 'orange',
+const CYCLE_BADGE_VARIANTS: Record<
+  TelegramGroup['billing_cycle_type'],
+  'success' | 'info' | 'warning'
+> = {
+  monthly: 'success',
+  biannually: 'info',
+  yearly: 'warning',
 };
 
-export default function GroupCard({ group, onEdit }: GroupCardProps) {
-  const accountCount = group.account_count || 0;
+export default function GroupCard({ group, onEdit, onDelete }: GroupCardProps) {
+  const accountCount = group.account_count ?? 0;
+  const hasActiveCycle = Boolean(group.active_cycle_id);
+  const paidMembers = group.paid_members ?? 0;
+  const totalMembers = group.total_members ?? 0;
+  const progressPercent =
+    hasActiveCycle && totalMembers > 0
+      ? Math.round((paidMembers / totalMembers) * 100)
+      : 0;
 
   return (
-    <Box
-      p={5}
-      bg="bg.panel"
-      backdropFilter="blur(20px)"
-      border="1px solid"
-      borderColor="border.default"
-      rounded="xl"
-      shadow="xl"
-      overflow="hidden"
-      transition="all"
-      _hover={{ shadow: '2xl', transform: 'translateY(-2px)' }}
-    >
-      <VStack align="stretch" gap={4}>
-        {/* 頂部：群組名稱和收費週期 */}
-        <HStack justify="space-between" align="start">
-          <VStack align="start" gap={1}>
-            <Text fontWeight="bold" fontSize="lg" color="fg.default">
+    <Card className="h-full" contentProps={{ className: 'p-4 justify-between gap-4' }}>
+      <CardHeader className="p-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <CardTitle className="truncate text-base font-semibold text-foreground-intense">
               {group.name}
-            </Text>
-            {group.telegram_link && (
-              <HStack gap={1}>
-                <Box as={ExternalLink} w={4} h={4} colorPalette="blue" />
-                <a
-                  href={group.telegram_link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ textDecoration: 'none' }}
-                >
-                  <Text
-                    fontSize="sm"
-                    colorPalette="blue"
-                    _hover={{ textDecoration: 'underline' }}
-                  >
-                    Telegram 群組
-                  </Text>
-                </a>
-              </HStack>
-            )}
-          </VStack>
-          <Badge colorPalette={billingCycleColors[group.billing_cycle_type]} fontSize="xs">
-            {billingCycleLabels[group.billing_cycle_type]}
+            </CardTitle>
+            <CardDescription className="mt-1 flex items-center gap-2 text-xs">
+              <span
+                className={`inline-block size-2 shrink-0 rounded-full ${
+                  group.chat_id ? 'bg-success-emphasis' : 'bg-foreground-subtle'
+                }`}
+              />
+              <span className="truncate">
+                {group.chat_id ? (
+                  <>
+                    群組推播已綁定{' '}
+                    <span className="font-mono tabular-nums text-foreground">
+                      ({group.chat_id})
+                    </span>
+                  </>
+                ) : (
+                  '未綁定群組 Chat ID'
+                )}
+              </span>
+            </CardDescription>
+          </div>
+          <Badge variant={CYCLE_BADGE_VARIANTS[group.billing_cycle_type]} size="sm">
+            {CYCLE_LABELS[group.billing_cycle_type]}
           </Badge>
-        </HStack>
+        </div>
+      </CardHeader>
 
-        {/* 扣費日和帳號數量 */}
-        <HStack gap={4} justify="space-between">
-          <HStack gap={2}>
-            <Box as={Calendar} w={4} h={4} color="fg.muted" />
-            <Text fontSize="sm" color="fg.muted">
-              {new Date(group.start_date).toLocaleDateString()} 起收款
-            </Text>
-          </HStack>
-          <Text fontSize="sm" color="fg.muted">
-            {accountCount} 個 Apple ID
-          </Text>
-        </HStack>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background-subtle px-3 py-2 text-xs text-foreground-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <Calendar size={14} strokeWidth={1.5} className="shrink-0" />
+            <span>
+              錨點日{' '}
+              <span className="font-mono tabular-nums text-foreground">
+                {group.start_date.split('T')[0]}
+              </span>
+            </span>
+          </span>
+          <span className="font-mono tabular-nums text-foreground">
+            {accountCount} 個帳號
+          </span>
+        </div>
 
-        {/* 收款進度（模擬數據，實際需要從 API 獲取） */}
-        <VStack align="stretch" gap={2}>
-          <HStack justify="space-between">
-            <Text fontSize="sm" color="fg.muted">本期收款進度</Text>
-            <Text fontSize="sm" color="fg.muted">
-              0 / {accountCount}
-            </Text>
-          </HStack>
-          <Box
-            w="full"
-            h="8px"
-            bg="bg.muted"
-            rounded="full"
-            overflow="hidden"
-          >
-            <Box
-              h="full"
-              w="0%"
-              bg="blue.500"
-              rounded="full"
-              transition="width 0.3s"
-            />
-          </Box>
-        </VStack>
-
-        {/* 操作按鈕 */}
-        <HStack gap={2} flexWrap="wrap">
-          <Link to={`/groups/${group.id}`} style={{ flex: 1 }}>
-            <Button
-              size="sm"
-              colorPalette="blue"
-              variant="outline"
-              width="full"
-            >
-              <HStack gap={2}>
-                <Box as={Eye} w={4} h={4} />
-                <Text>查看詳情</Text>
-              </HStack>
-            </Button>
-          </Link>
-          {onEdit && (
-            <Button
-              size="sm"
-              colorPalette="gray"
-              variant="ghost"
-              onClick={() => onEdit(group)}
-              aria-label="編輯群組"
-            >
-              <HStack gap={2}>
-                <Box as={Edit} w={4} h={4} />
-                <Text>編輯</Text>
-              </HStack>
-            </Button>
+        {/* 真實本期收款進度 */}
+        <div className="flex flex-col gap-1.5">
+          {hasActiveCycle ? (
+            <>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-foreground-muted">本期收款進度</span>
+                <span className="font-mono tabular-nums font-medium text-foreground-intense">
+                  {paidMembers} / {totalMembers} 人 ({progressPercent}%)
+                </span>
+              </div>
+              <Progress
+                value={progressPercent}
+                thickness={6}
+                indicatorColor={
+                  progressPercent >= 100
+                    ? 'var(--success-emphasis)'
+                    : 'var(--primary)'
+                }
+                aria-label={`${group.name} 本期收款進度`}
+              />
+              {group.active_cycle_amount != null && (
+                <p className="text-xs text-foreground-muted">
+                  每人應繳{' '}
+                  <span className="font-mono tabular-nums text-foreground">
+                    {group.active_cycle_amount.toFixed(2)}
+                  </span>
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-foreground-muted">本期收款進度</span>
+                <span className="text-foreground-subtle">尚無進行中帳單週期</span>
+              </div>
+              <Progress
+                value={0}
+                thickness={6}
+                aria-label={`${group.name} 尚無進行中帳單週期`}
+              />
+            </>
           )}
-        </HStack>
+        </div>
 
-        {/* 備註 */}
-        {group.notes && (
-          <Text fontSize="xs" color="fg.muted" mt={2}>
-            備註: {group.notes}
-          </Text>
+        {group.telegram_link && (
+          <a
+            href={group.telegram_link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex w-fit items-center gap-1.5 text-xs text-info-emphasis transition-colors hover:underline"
+          >
+            <Radio size={14} strokeWidth={1.5} />
+            <span>開啟 Telegram 群組</span>
+            <ExternalLink size={12} strokeWidth={1.5} />
+          </a>
         )}
-      </VStack>
-    </Box>
+
+        {group.notes && (
+          <p className="line-clamp-2 text-xs text-foreground-muted">
+            備註：{group.notes}
+          </p>
+        )}
+      </div>
+
+      <CardFooter className="flex-row items-center gap-2 p-0 pt-1">
+        <Link
+          to={`/groups/${group.id}`}
+          className={`${buttonVariants({ variant: 'outline', size: 'sm' })} flex-1`}
+        >
+          <Eye size={16} strokeWidth={1.5} data-icon="start" />
+          查看詳情
+        </Link>
+        {onEdit && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => onEdit(group)}
+            aria-label={`編輯 ${group.name}`}
+          >
+            <Edit size={16} strokeWidth={1.5} />
+          </Button>
+        )}
+        {onDelete && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => onDelete(group)}
+            aria-label={`刪除 ${group.name}`}
+            className="text-error-emphasis"
+          >
+            <Trash2 size={16} strokeWidth={1.5} />
+          </Button>
+        )}
+      </CardFooter>
+    </Card>
   );
 }

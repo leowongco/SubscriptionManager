@@ -1,166 +1,167 @@
+import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
+import { Badge } from '@appica/ui-react/badge';
+import { Button } from '@appica/ui-react/button';
 import {
-  Box,
-  VStack,
-  HStack,
-  Text,
-  Progress,
-  Badge,
-  Icon,
-  SimpleGrid,
-  List,
-} from '@chakra-ui/react';
-import { CheckCircle2, XCircle, Loader2, TrendingUp } from 'lucide-react';
-import type { RechargeProgress as RechargeProgressType } from '../../types/recharge';
+  Card,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@appica/ui-react/card';
+import { Progress, ProgressLabel, ProgressValue } from '@appica/ui-react/progress';
+import { Spinner } from '@appica/ui-react/spinner';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@appica/ui-react/table';
+import { formatCurrency } from '@/lib/currency';
+import type { RechargeProgress as RechargeProgressType } from '@/types/recharge';
 
 interface RechargeProgressProps {
   progress: RechargeProgressType;
+  onReset?: () => void;
 }
 
-export default function RechargeProgress({ progress }: RechargeProgressProps) {
+export default function RechargeProgress({
+  progress,
+  onReset,
+}: RechargeProgressProps) {
   const { total, completed, success, failed, results, isProcessing } = progress;
-  const percentage = total > 0 ? (completed / total) * 100 : 0;
+  const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
 
   return (
-    <Box
-      bg="bg.panel"
-      border="1px solid"
-      borderColor="border.default"
-      borderRadius="xl"
-      overflow="hidden"
-    >
-      {/* Header */}
-      <Box p={6} borderBottom="1px solid" borderColor="border.default">
-        <VStack gap={4} align="stretch">
-          <HStack justify="space-between">
-            <HStack gap={2}>
-              <Box
-                animation={isProcessing ? 'spin 1s linear infinite' : undefined}
-                display="inline-flex"
-              >
-                <Icon
-                  as={isProcessing ? Loader2 : TrendingUp}
-                  color={isProcessing ? 'blue.400' : 'fg.success'}
-                />
-              </Box>
-              <Text color="fg.default" fontSize="lg" fontWeight="bold">
-                {isProcessing ? '加值進行中...' : '加值完成'}
-              </Text>
-            </HStack>
-            <Badge
-              colorPalette={isProcessing ? 'blue' : success === total ? 'green' : 'yellow'}
-              variant="solid"
-              fontSize="sm"
-            >
-              {completed} / {total}
-            </Badge>
-          </HStack>
+    <Card frame={false} inset={false} className="border-border bg-background-subtle rounded-xl">
+      <CardHeader className="border-b border-border p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            {isProcessing ? (
+              <Spinner aria-label="加值處理中" />
+            ) : (
+              <CheckCircle2
+                size={18}
+                strokeWidth={1.5}
+                className={failed > 0 ? 'text-warning-emphasis' : 'text-success-emphasis'}
+              />
+            )}
+            <div>
+              <CardTitle render={<h2 />} className="text-base font-semibold">
+                {isProcessing ? '正在執行批次加值...' : '批次加值執行結果'}
+              </CardTitle>
+              <CardDescription className="text-xs">
+                {isProcessing
+                  ? '請稍候，系統正在寫入帳號餘額與交易明細。'
+                  : '以下為各帳號的實際加值入帳狀態。'}
+              </CardDescription>
+            </div>
+          </div>
 
-          {/* 進度條 */}
-          <Box>
-            <Progress.Root value={percentage} size="lg" colorPalette="blue">
-              <Progress.Track bg="bg.muted" borderRadius="full">
-                <Progress.Range borderRadius="full" />
-              </Progress.Track>
-            </Progress.Root>
-            <Text color="fg.muted" fontSize="xs" mt={2} textAlign="right">
-              {percentage.toFixed(1)}%
-            </Text>
-          </Box>
+          <Badge
+            variant={
+              isProcessing ? 'info' : failed === 0 ? 'success' : 'warning'
+            }
+            size="md"
+            className="font-mono tabular-nums"
+          >
+            {completed} / {total}
+          </Badge>
+        </div>
 
-          {/* 統計 */}
-          <SimpleGrid columns={3} gap={4}>
-            <Box
-              bg="bg.subtle"
-              borderRadius="lg"
-              p={3}
-              textAlign="center"
-            >
-              <Text color="fg.muted" fontSize="xs">
-                總數
-              </Text>
-              <Text color="fg.default" fontSize="xl" fontWeight="bold">
-                {total}
-              </Text>
-            </Box>
-            <Box
-              bg="bg.subtle"
-              borderRadius="lg"
-              p={3}
-              textAlign="center"
-              border="1px solid"
-              borderColor="green.500"
-            >
-              <Text color="fg.success" fontSize="xs">
-                成功
-              </Text>
-              <Text color="fg.success" fontSize="xl" fontWeight="bold">
-                {success}
-              </Text>
-            </Box>
-            <Box
-              bg={failed > 0 ? 'bg.subtle' : 'bg.subtle'}
-              borderRadius="lg"
-              p={3}
-              textAlign="center"
-              border={failed > 0 ? '1px solid' : 'none'}
-              borderColor={failed > 0 ? 'red.500' : 'transparent'}
-            >
-              <Text color={failed > 0 ? 'fg.error' : 'fg.muted'} fontSize="xs">
-                失敗
-              </Text>
-              <Text color={failed > 0 ? 'fg.error' : 'fg.muted'} fontSize="xl" fontWeight="bold">
-                {failed}
-              </Text>
-            </Box>
-          </SimpleGrid>
-        </VStack>
-      </Box>
+        <div className="mt-4">
+          <Progress value={percentage}>
+            <ProgressLabel>執行進度</ProgressLabel>
+            <ProgressValue className="font-mono tabular-nums" />
+          </Progress>
+        </div>
 
-      {/* 結果列表 */}
+        <div className="mt-4 grid grid-cols-3 gap-3">
+          <div className="rounded-lg border border-border bg-background p-3 text-center">
+            <p className="text-xs text-foreground-muted">總筆數</p>
+            <p className="mt-1 font-mono text-xl font-semibold text-foreground-intense tabular-nums">
+              {total}
+            </p>
+          </div>
+          <div className="rounded-lg border border-success-soft bg-success-subtle p-3 text-center">
+            <p className="text-xs text-foreground-muted">成功</p>
+            <p className="mt-1 font-mono text-xl font-semibold text-success-emphasis tabular-nums">
+              {success}
+            </p>
+          </div>
+          <div
+            className={`rounded-lg border p-3 text-center ${
+              failed > 0
+                ? 'border-error-soft bg-error-subtle'
+                : 'border-border bg-background'
+            }`}
+          >
+            <p className="text-xs text-foreground-muted">失敗</p>
+            <p
+              className={`mt-1 font-mono text-xl font-semibold tabular-nums ${
+                failed > 0 ? 'text-error-emphasis' : 'text-foreground-muted'
+              }`}
+            >
+              {failed}
+            </p>
+          </div>
+        </div>
+      </CardHeader>
+
       {results.length > 0 && (
-        <Box p={6}>
-          <Text color="fg.muted" fontSize="sm" fontWeight="medium" mb={3}>
-            詳細結果
-          </Text>
-          <Box maxH="300px" overflowY="auto">
-            <List.Root gap={2}>
+        <div className="overflow-x-auto">
+          <Table size="md">
+            <TableHeader>
+              <TableRow>
+                <TableHead>狀態</TableHead>
+                <TableHead>帳號</TableHead>
+                <TableHead>結果說明</TableHead>
+                <TableHead className="text-right">最新餘額</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {results.map((result) => (
-                <List.Item key={result.account_id}>
-                  <Box
-                    p={3}
-                    bg="bg.subtle"
-                    borderRadius="md"
-                    border="1px solid"
-                    borderColor={result.success ? 'green.700' : 'red.700'}
-                  >
-                    <HStack justify="space-between">
-                      <HStack gap={2}>
-                        <Icon
-                          as={result.success ? CheckCircle2 : XCircle}
-                          color={result.success ? 'fg.success' : 'fg.error'}
-                        />
-                        <Text color="fg.default" fontSize="sm">
-                          {result.apple_id || '未知帳號'}
-                        </Text>
-                      </HStack>
-                      {result.success && result.new_balance !== undefined && (
-                        <Text color="fg.success" fontSize="sm" fontWeight="medium">
-                          餘額: ${result.new_balance.toFixed(2)}
-                        </Text>
-                      )}
-                      {!result.success && result.message && (
-                        <Text color="fg.error" fontSize="xs">
-                          {result.message}
-                        </Text>
-                      )}
-                    </HStack>
-                  </Box>
-                </List.Item>
+                <TableRow key={result.account_id}>
+                  <TableCell>
+                    {result.success ? (
+                      <Badge variant="success" size="xs">
+                        <CheckCircle2 size={11} data-icon="start" />
+                        成功
+                      </Badge>
+                    ) : (
+                      <Badge variant="error" size="xs">
+                        <XCircle size={11} data-icon="start" />
+                        失敗
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="font-mono text-sm font-medium text-foreground-intense">
+                    {result.apple_id || '未知帳號'}
+                  </TableCell>
+                  <TableCell className="text-xs text-foreground-muted">
+                    {result.success ? '已入帳並寫入稽核紀錄' : result.message || '操作失敗'}
+                  </TableCell>
+                  <TableCell className="text-right font-mono font-semibold text-foreground-intense tabular-nums">
+                    {result.success && result.new_balance !== undefined
+                      ? formatCurrency(result.new_balance, result.currency || 'HKD')
+                      : '—'}
+                  </TableCell>
+                </TableRow>
               ))}
-            </List.Root>
-          </Box>
-        </Box>
+            </TableBody>
+          </Table>
+        </div>
       )}
-    </Box>
+
+      {!isProcessing && onReset && (
+        <CardFooter className="justify-end border-t border-border p-5">
+          <Button type="button" variant="outline" onClick={onReset}>
+            <RotateCcw size={15} strokeWidth={1.5} data-icon="start" />
+            完成並開始下一批加值
+          </Button>
+        </CardFooter>
+      )}
+    </Card>
   );
 }

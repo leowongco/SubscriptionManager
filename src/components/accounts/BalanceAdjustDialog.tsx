@@ -1,286 +1,227 @@
+import { useState } from 'react';
+import { TrendingDown, TrendingUp } from 'lucide-react';
 import {
-    Box,
-    Button,
-    Text,
-    VStack,
-    HStack,
-    Badge,
-    Input,
-    Icon,
-} from '@chakra-ui/react';
-import {
-    DialogRoot,
+    Dialog,
     DialogContent,
     DialogHeader,
     DialogTitle,
+    DialogDescription,
     DialogBody,
     DialogFooter,
-    DialogCloseTrigger,
-} from '../ui/dialog';
-import { Field } from '../ui/field';
-import { useState } from 'react';
+    DialogClose,
+} from '@appica/ui-react/dialog';
+import { Field, FieldLabel, FieldDescription } from '@appica/ui-react/field';
+import { Input } from '@appica/ui-react/input';
+import { Textarea } from '@appica/ui-react/textarea';
+import { Button } from '@appica/ui-react/button';
+import { Badge } from '@appica/ui-react/badge';
+import { Spinner } from '@appica/ui-react/spinner';
 import { formatCurrency } from '@/lib/currency';
-import { DollarSign, User, FileText, TrendingUp, TrendingDown } from 'lucide-react';
 
-interface BalanceAdjustDialogProps {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    account: {
-        id: string;
-        apple_id: string;
-        balance: number;
-        currency?: string;
-    } | null;
-    onConfirm: (accountId: string, data: { adjustment_amount: number; reason: string; operator: string }) => Promise<void>;
+export interface BalanceAdjustAccount {
+    id: string;
+    apple_id?: string | null;
+    balance: number;
+    currency?: string | null;
 }
 
-export function BalanceAdjustDialog({ open, onOpenChange, account, onConfirm }: BalanceAdjustDialogProps) {
-    const [adjustmentAmount, setAdjustmentAmount] = useState<string>('');
-    const [reason, setReason] = useState<string>('');
-    const [operator, setOperator] = useState<string>('');
+export interface BalanceAdjustDialogProps {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    account: BalanceAdjustAccount | null;
+    onConfirm: (
+        accountId: string,
+        data: { adjustment_amount: number; reason: string; operator: string }
+    ) => Promise<void>;
+}
+
+export function BalanceAdjustDialog({
+    open,
+    onOpenChange,
+    account,
+    onConfirm,
+}: BalanceAdjustDialogProps) {
+    const [adjustmentAmount, setAdjustmentAmount] = useState('');
+    const [reason, setReason] = useState('');
+    const [operator, setOperator] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const parsedAmount = parseFloat(adjustmentAmount) || 0;
-    const newBalance = account ? account.balance + parsedAmount : 0;
+    const resetForm = () => {
+        setAdjustmentAmount('');
+        setReason('');
+        setOperator('');
+        setIsSubmitting(false);
+    };
 
-    const handleConfirm = async () => {
-        if (!account || !adjustmentAmount || !reason || !operator) return;
+    const handleOpenChange = (nextOpen: boolean) => {
+        if (!nextOpen) {
+            resetForm();
+        }
+        onOpenChange(nextOpen);
+    };
+
+    const currency = account?.currency || 'HKD';
+    const parsedAmount = Number.parseFloat(adjustmentAmount);
+    const hasValidAmount =
+        adjustmentAmount.trim() !== '' &&
+        !Number.isNaN(parsedAmount) &&
+        Number.isFinite(parsedAmount);
+    const currentBalance = account ? Number(account.balance) || 0 : 0;
+    const newBalance = currentBalance + (hasValidAmount ? parsedAmount : 0);
+
+    const isValid =
+        Boolean(account) &&
+        hasValidAmount &&
+        parsedAmount !== 0 &&
+        reason.trim().length > 0 &&
+        operator.trim().length > 0;
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!account || !isValid || isSubmitting) return;
 
         setIsSubmitting(true);
         try {
             await onConfirm(account.id, {
                 adjustment_amount: parsedAmount,
-                reason,
-                operator,
+                reason: reason.trim(),
+                operator: operator.trim(),
             });
-            // Reset form
-            setAdjustmentAmount('');
-            setReason('');
-            setOperator('');
+            resetForm();
             onOpenChange(false);
         } finally {
             setIsSubmitting(false);
         }
     };
 
-    const isValid = adjustmentAmount && reason && operator && !isNaN(parsedAmount);
-
     return (
-        <DialogRoot open={open} onOpenChange={(details) => onOpenChange(details.open)}>
-            <DialogContent maxW="500px" variant="glass">
+        <Dialog open={open} onOpenChange={handleOpenChange}>
+            <DialogContent frame={false} className="max-w-md" closeLabel="關閉對話框">
                 <DialogHeader>
-                    <DialogTitle>
-                        調整餘額
-                    </DialogTitle>
-                    <DialogCloseTrigger />
+                    <DialogTitle>調整帳號餘額</DialogTitle>
+                    <DialogDescription>
+                        手動調帳將同步寫入收支明細與稽核紀錄，保留完整帳務軌跡。
+                    </DialogDescription>
                 </DialogHeader>
-                
-                <DialogBody>
-                    <VStack gap={5}>
-                        {/* 當前餘額顯示 - 增強設計 */}
-                        <Box
-                            p={5}
-                            bg="bg.subtle"
-                            rounded="xl"
-                            w="full"
-                            border="1px solid"
-                            borderColor="border.muted"
-                            position="relative"
-                            overflow="hidden"
-                            _before={{
-                                content: '""',
-                                position: 'absolute',
-                                top: 0,
-                                left: 0,
-                                right: 0,
-                                h: '2px',
-                                bg: 'blue.500',
-                            }}
-                        >
-                            <VStack align="stretch" gap={3}>
-                                <HStack justify="space-between">
-                                    <HStack gap={2}>
-                                        <Icon as={DollarSign} w={4} h={4} color="blue.500" />
-                                        <Text color="fg.muted" fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider">
-                                            Apple ID
-                                        </Text>
-                                    </HStack>
-                                    <Text fontWeight="semibold" fontSize="sm" color="fg.default">{account?.apple_id || '-'}</Text>
-                                </HStack>
-                                
-                                <HStack justify="space-between">
-                                    <HStack gap={2}>
-                                        <Text color="fg.muted" fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider">
-                                            當前餘額
-                                        </Text>
-                                        {account?.currency && account.currency !== 'HKD' && (
-                                            <Badge colorPalette="cyan" fontSize="xs" variant="subtle">
-                                                {account.currency}
-                                            </Badge>
-                                        )}
-                                    </HStack>
-                                    <Text fontWeight="bold" fontSize="xl" color="blue.500" fontFamily="mono">
-                                        {formatCurrency(account?.balance || 0, account?.currency)}
-                                    </Text>
-                                </HStack>
-                            </VStack>
-                        </Box>
+
+                <form onSubmit={handleSubmit}>
+                    <DialogBody className="space-y-4">
+                        {/* 帳號與當前餘額摘要 */}
+                        <div className="space-y-2.5 rounded-lg border border-border bg-background-subtle p-3.5">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="text-foreground-muted">目標帳號</span>
+                                <span className="truncate font-mono font-medium text-foreground-intense">
+                                    {account?.apple_id || '-'}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 border-t border-border-muted pt-2.5">
+                                <div className="flex items-center gap-2">
+                                    <span className="text-xs text-foreground-muted">當前餘額</span>
+                                    <Badge variant="outline" size="xs">
+                                        <span className="font-mono tabular-nums">{currency}</span>
+                                    </Badge>
+                                </div>
+                                <span className="font-mono text-lg font-semibold tabular-nums text-foreground-intense">
+                                    {formatCurrency(currentBalance, currency)}
+                                </span>
+                            </div>
+                        </div>
 
                         {/* 調整金額 */}
-                        <Field label={
-                            <HStack gap={2}>
-                                <Icon as={parsedAmount >= 0 ? TrendingUp : TrendingDown} w={3.5} h={3.5} />
-                                <Text>調整金額</Text>
-                                <Text as="span" color="fg.error">*</Text>
-                            </HStack>
-                        } required>
+                        <Field name="adjustment_amount">
+                            <FieldLabel>調整金額（{currency}）</FieldLabel>
                             <Input
                                 type="number"
-                                placeholder="正數增加，負數減少"
+                                step="0.01"
                                 value={adjustmentAmount}
                                 onChange={(e) => setAdjustmentAmount(e.target.value)}
-                                step="0.01"
-                                bg="bg.subtle"
-                                borderColor="border.default"
-                                rounded="xl"
-                                h={12}
-                                fontFamily="mono"
-                                fontSize="lg"
-                                _placeholder={{ color: 'fg.muted' }}
-                                _focus={{
-                                    borderColor: "focus.ring",
-                                    boxShadow: "0 0 0 3px rgba(59, 130, 246, 0.2)",
-                                }}
-                                transition="all 0.2s"
+                                placeholder="正數增加，負數減少（例如 50 或 -25.5）"
+                                className="font-mono tabular-nums"
+                                required
+                                autoFocus
                             />
-                            <Text fontSize="xs" color="fg.muted" mt={1}>
-                                輸入正數增加餘額，負數減少餘額
-                            </Text>
+                            <FieldDescription>
+                                輸入正數表示調增餘額，輸入負數表示調減餘額（不可為 0）。
+                            </FieldDescription>
                         </Field>
 
-                        {/* 調整後餘額預覽 - 增強設計 */}
-                        {adjustmentAmount && !isNaN(parsedAmount) && (
-                            <Box
-                                p={4}
-                                bg="bg.subtle"
-                                rounded="xl"
-                                w="full"
-                                border="1px solid"
-                                borderColor={newBalance >= 0 ? 'green.500' : 'red.500'}
-                                backdropFilter="blur(10px)"
-                                transition="all 0.3s"
-                            >
-                                <HStack justify="space-between">
-                                    <Text color="fg.muted" fontSize="xs" fontWeight="semibold" textTransform="uppercase" letterSpacing="wider">
-                                        調整後餘額
-                                    </Text>
-                                    <HStack gap={2}>
-                                        {parsedAmount !== 0 && (
-                                            <Icon
-                                                as={parsedAmount > 0 ? TrendingUp : TrendingDown}
-                                                w={4}
-                                                h={4}
-                                                color={parsedAmount > 0 ? 'fg.success' : 'fg.error'}
+                        {/* 調整後餘額即時預覽 */}
+                        {hasValidAmount && (
+                            <div className="flex items-center justify-between rounded-lg border border-border bg-background-muted px-3.5 py-2.5">
+                                <span className="text-xs font-medium text-foreground-muted">
+                                    調整後預估餘額
+                                </span>
+                                <div className="flex items-center gap-1.5">
+                                    {parsedAmount !== 0 &&
+                                        (parsedAmount > 0 ? (
+                                            <TrendingUp
+                                                size={14}
+                                                strokeWidth={1.5}
+                                                className="text-success-emphasis"
                                             />
-                                        )}
-                                        <Text
-                                            fontWeight="bold"
-                                            fontSize="xl"
-                                            color={newBalance >= 0 ? 'fg.success' : 'fg.error'}
-                                            fontFamily="mono"
-                                        >
-                                            {formatCurrency(newBalance, account?.currency)}
-                                        </Text>
-                                    </HStack>
-                                </HStack>
-                            </Box>
+                                        ) : (
+                                            <TrendingDown
+                                                size={14}
+                                                strokeWidth={1.5}
+                                                className="text-error-emphasis"
+                                            />
+                                        ))}
+                                    <span
+                                        className={`font-mono text-base font-semibold tabular-nums ${
+                                            newBalance >= 0
+                                                ? 'text-success-emphasis'
+                                                : 'text-error-emphasis'
+                                        }`}
+                                    >
+                                        {formatCurrency(newBalance, currency)}
+                                    </span>
+                                </div>
+                            </div>
                         )}
 
                         {/* 調整原因 */}
-                        <Field label={
-                            <HStack gap={2}>
-                                <Icon as={FileText} w={3.5} h={3.5} />
-                                <Text>調整原因</Text>
-                                <Text as="span" color="fg.error">*</Text>
-                            </HStack>
-                        } required>
-                            <Input
-                                placeholder="例如：手動加值、退款調整"
+                        <Field name="reason">
+                            <FieldLabel>調整原因</FieldLabel>
+                            <Textarea
+                                rows={2}
                                 value={reason}
                                 onChange={(e) => setReason(e.target.value)}
-                                bg="bg.subtle"
-                                borderColor="border.default"
-                                rounded="xl"
-                                h={12}
-                                _placeholder={{ color: 'fg.muted' }}
-                                _focus={{
-                                    borderColor: "focus.ring",
-                                    boxShadow: "0 0 0 3px rgba(59, 130, 246, 0.2)",
-                                }}
-                                transition="all 0.2s"
+                                placeholder="例如：人工盤點校正、禮品卡差額補償、退款沖銷"
+                                required
                             />
                         </Field>
 
-                        {/* 操作者 */}
-                        <Field label={
-                            <HStack gap={2}>
-                                <Icon as={User} w={3.5} h={3.5} />
-                                <Text>操作者</Text>
-                                <Text as="span" color="fg.error">*</Text>
-                            </HStack>
-                        } required>
+                        {/* 操作人 */}
+                        <Field name="operator">
+                            <FieldLabel>操作人</FieldLabel>
                             <Input
-                                placeholder="您的名稱"
                                 value={operator}
                                 onChange={(e) => setOperator(e.target.value)}
-                                bg="bg.subtle"
-                                borderColor="border.default"
-                                rounded="xl"
-                                h={12}
-                                _placeholder={{ color: 'fg.muted' }}
-                                _focus={{
-                                    borderColor: "focus.ring",
-                                    boxShadow: "0 0 0 3px rgba(59, 130, 246, 0.2)",
-                                }}
-                                transition="all 0.2s"
+                                placeholder="請輸入操作人員名稱"
+                                required
                             />
                         </Field>
-                    </VStack>
-                </DialogBody>
-                
-                <DialogFooter>
-                    <HStack gap={3} justify="end" w="full">
-                        <DialogCloseTrigger asChild>
-                            <Button 
-                                variant="outline" 
-                                disabled={isSubmitting}
-                                rounded="xl"
-                                h={11}
-                                px={6}
-                                transition="all 0.2s"
-                                _hover={{ transform: 'scale(1.02)' }}
-                            >
-                                取消
-                            </Button>
-                        </DialogCloseTrigger>
+                    </DialogBody>
+
+                    <DialogFooter>
+                        <DialogClose
+                            render={
+                                <Button type="button" variant="outline" disabled={isSubmitting}>
+                                    取消
+                                </Button>
+                            }
+                        />
                         <Button
-                            colorPalette="blue"
+                            type="submit"
+                            variant="primary"
                             disabled={!isValid || isSubmitting}
-                            loading={isSubmitting}
-                            onClick={handleConfirm}
-                            rounded="xl"
-                            h={11}
-                            px={8}
-                            fontWeight="semibold"
-                            transition="all 0.2s"
-                            _hover={{ transform: 'scale(1.02)' }}
-                            _active={{ transform: 'scale(0.98)' }}
                         >
-                            確認調整
+                            {isSubmitting && <Spinner currentColor data-icon="start" />}
+                            {isSubmitting ? '處理中' : '確認調整'}
                         </Button>
-                    </HStack>
-                </DialogFooter>
+                    </DialogFooter>
+                </form>
             </DialogContent>
-        </DialogRoot>
+        </Dialog>
     );
 }

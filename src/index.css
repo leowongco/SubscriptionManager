@@ -1,37 +1,37 @@
-@font-face {
-  font-family: 'Scancardium';
-  src: url('/fonts/Scancardium_2.0.ttf') format('truetype');
-  font-weight: normal;
-  font-style: normal;
+@import 'tailwindcss';
+@import '@appica/ui-react/styles.css';
+
+@source '../node_modules/@appica/ui-react/dist';
+
+/* 全域設計 Token 覆寫：淺色與深色模式皆同步套用字體與 4px Grid 基準圓角 */
+:root,
+.light,
+.dark {
+  --font-sans: 'Noto Sans TC', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --radius: 0.5rem;
 }
 
-/* Global styles */
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    width: 100%;
+  }
 
-html, body, #root {
-  height: 100%;
-  width: 100%;
-}
+  body {
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    line-break: strict;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-/* Reduced motion support for accessibility */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
   }
 }

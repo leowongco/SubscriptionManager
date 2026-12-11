@@ -1,119 +1,69 @@
-// src/components/dashboard/WarningCard.tsx
-
-import { Box, Flex, Text, Badge, VStack } from '@chakra-ui/react';
-import { AlertTriangle, TrendingUp } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowUpRight } from 'lucide-react';
+import { Badge } from '@appica/ui-react/badge';
+import { buttonVariants } from '@appica/ui-react/button';
 import { formatCurrency } from '@/lib/currency';
+import type { AccountWarningItem } from '@/types/dashboard';
 
 interface WarningCardProps {
-  account: {
-    id: string;
-    apple_id: string;
-    balance: number;
-    currency: string;
-    _monthlyBurn?: number;
-    _monthsLeft?: number;
-    subscriptions?: { id: string; service_name: string; currency: string; base_price?: number }[];
-  };
+    item: AccountWarningItem;
 }
 
-function getWarningLevel(monthsLeft: number) {
-  if (monthsLeft < 0.5) {
-    return {
-      level: 'critical',
-      colorPalette: 'red',
-    };
-  } else if (monthsLeft < 1.5) {
-    return {
-      level: 'warning',
-      colorPalette: 'orange',
-    };
-  } else {
-    return {
-      level: 'normal',
-      colorPalette: 'yellow',
-    };
-  }
-}
+export function WarningCard({ item }: WarningCardProps) {
+    const { account, monthlyBurn, monthsLeft, severity } = item;
+    const currency = account.currency || 'HKD';
+    const isCritical = severity === 'critical';
 
-export function WarningCard({ account }: WarningCardProps) {
-  const monthsLeft = account._monthsLeft || 0;
-  const warning = getWarningLevel(monthsLeft);
+    return (
+        <div className="flex flex-col gap-3 rounded-lg border border-border bg-background-subtle p-3.5 transition-colors hover:border-border-strong">
+            <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground-intense">
+                        {account.apple_id || account.id}
+                    </p>
+                    <p className="mt-0.5 text-xs text-foreground-muted">
+                        訂閱服務{' '}
+                        <span className="font-mono tabular-nums">
+                            {account.subscriptions?.length ?? 0}
+                        </span>{' '}
+                        項
+                    </p>
+                </div>
+                <Badge variant={isCritical ? 'error' : 'warning'} size="sm">
+                    <span className="font-mono tabular-nums">
+                        {monthsLeft < 0 ? '已透支' : `${monthsLeft.toFixed(1)} 個月`}
+                    </span>
+                </Badge>
+            </div>
 
-  return (
-    <Box
-      p={4}
-      rounded="xl"
-      border="1px solid"
-      borderColor={`${warning.colorPalette}.emphasized`}
-      bg={`${warning.colorPalette}.subtle`}
-      backdropFilter="blur(12px)"
-      display="flex"
-      flexDirection="column"
-      gap={2}
-      transition="all"
-      _hover={{ transform: 'scale(1.02)', shadow: 'lg' }}
-    >
-      {/* Header */}
-      <Flex justify="space-between" alignItems="start" borderBottom="1px solid" borderColor="border.default" pb={2}>
-        <Flex alignItems="center" gap={2}>
-          {warning.level === 'critical' && (
-            <Box as={AlertTriangle} w={4} h={4} color="fg.error" />
-          )}
-          {warning.level === 'warning' && (
-            <Box as={AlertTriangle} w={4} h={4} color="fg.warning" />
-          )}
-          {warning.level === 'normal' && (
-            <Box as={TrendingUp} w={4} h={4} color="fg.warning" />
-          )}
-          <Text fontWeight="bold" fontSize={{ base: 'sm', md: 'base' }} color="fg.default" truncate maxW="120px">
-            {account.apple_id}
-          </Text>
-        </Flex>
-        <Badge colorPalette={warning.colorPalette}>
-          {monthsLeft.toFixed(1)} 月
-        </Badge>
-      </Flex>
+            <div className="grid grid-cols-2 gap-2 border-t border-border-muted pt-2.5 text-xs">
+                <div>
+                    <span className="text-foreground-muted">當前餘額</span>
+                    <p
+                        className={`mt-0.5 font-mono font-medium tabular-nums ${
+                            account.balance < 0 ? 'text-error-emphasis' : 'text-foreground-intense'
+                        }`}
+                    >
+                        {formatCurrency(account.balance, currency)}
+                    </p>
+                </div>
+                <div>
+                    <span className="text-foreground-muted">月均消耗</span>
+                    <p className="mt-0.5 font-mono font-medium tabular-nums text-foreground">
+                        {formatCurrency(monthlyBurn, currency)}
+                    </p>
+                </div>
+            </div>
 
-      {/* Balance Info */}
-      <Flex justify="space-between" alignItems="center">
-        <Text fontSize="xs" color="fg.muted">
-          目前餘額
-        </Text>
-        <Text fontSize="sm" fontWeight="bold" color="fg.default" fontFamily="mono">
-          {formatCurrency(account.balance, account.currency)}
-        </Text>
-      </Flex>
-
-      {/* Monthly Burn */}
-      {account._monthlyBurn && (
-        <Flex justify="space-between" alignItems="center">
-          <Text fontSize="xs" color="fg.muted">
-            月消耗
-          </Text>
-          <Text fontSize="sm" fontWeight="bold" color="fg.error" fontFamily="mono">
-            -{formatCurrency(account._monthlyBurn, account.currency)}
-          </Text>
-        </Flex>
-      )}
-
-      {/* Subscriptions */}
-      {account.subscriptions && account.subscriptions.length > 0 && (
-        <VStack align="start" gap={1} mt={2}>
-          <Text fontSize="10px" color="fg.muted" fontWeight="semibold">
-            訂閱服務
-          </Text>
-          {account.subscriptions.slice(0, 2).map(sub => (
-            <Text key={sub.id} fontSize="10px" color="fg.muted" truncate maxW="100%">
-              • {sub.service_name}
-            </Text>
-          ))}
-          {account.subscriptions.length > 2 && (
-            <Text fontSize="10px" color="fg.muted">
-              +{account.subscriptions.length - 2} 更多...
-            </Text>
-          )}
-        </VStack>
-      )}
-    </Box>
-  );
+            <div className="flex justify-end">
+                <Link
+                    to="/recharge"
+                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                >
+                    前往加值
+                    <ArrowUpRight size={14} strokeWidth={1.5} data-icon="end" />
+                </Link>
+            </div>
+        </div>
+    );
 }

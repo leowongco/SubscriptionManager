@@ -7,6 +7,10 @@ dist
 .git
 docs
 deploy
+.agents
+design-system
+GEMINI.md
+DESIGN.md
 *.db
 *.db-journal
 *.db-wal

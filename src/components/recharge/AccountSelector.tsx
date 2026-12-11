@@ -1,18 +1,20 @@
-import { useState, useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { AlertTriangle, Search, Users } from 'lucide-react';
+import { Alert, AlertDescription, AlertIcon, AlertTitle } from '@appica/ui-react/alert';
+import { Badge } from '@appica/ui-react/badge';
+import { Button } from '@appica/ui-react/button';
 import {
-  Box,
-  VStack,
-  HStack,
-  Text,
-  Input,
-  Badge,
-  Icon,
-  SimpleGrid,
-  Spinner,
-} from '@chakra-ui/react';
-import { Search, Users, Wallet, CheckSquare, Square } from 'lucide-react';
-import type { RechargeAccount } from '../../types/recharge';
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@appica/ui-react/card';
+import { Checkbox } from '@appica/ui-react/checkbox';
+import { Input } from '@appica/ui-react/input';
+import { Loader } from '@appica/ui-react/loader';
 import { getAccountTypeMeta } from '@/lib/accountType';
+import { formatCurrency } from '@/lib/currency';
+import type { RechargeAccount } from '@/types/recharge';
 
 interface AccountSelectorProps {
   accounts: RechargeAccount[];
@@ -29,238 +31,238 @@ export default function AccountSelector({
 }: AccountSelectorProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
-  // 篩選帳號
   const filteredAccounts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return accounts;
     return accounts.filter((account) => {
-      const searchLower = searchQuery.toLowerCase();
       const appleId = account.apple_id?.toLowerCase() || '';
       const groupName = account.telegram_group_name?.toLowerCase() || '';
-
-      return (
-        !searchQuery ||
-        appleId.includes(searchLower) ||
-        groupName.includes(searchLower)
-      );
+      return appleId.includes(q) || groupName.includes(q);
     });
   }, [accounts, searchQuery]);
 
-  // 計算統計
-  const selectedAccounts = accounts.filter((a) => selectedIds.includes(a.id));
-  const totalBalance = selectedAccounts.reduce((sum, a) => sum + a.balance, 0);
-  // 已選帳號鎖定的地區（貨幣）——一旦選了第一個帳號，其他地區的帳號就不能再選，避免同一筆金額套用到不同貨幣
-  const lockedCurrency = selectedAccounts[0]?.currency || null;
-  const selectableAccounts = lockedCurrency
-    ? filteredAccounts.filter((a) => (a.currency || 'HKD') === lockedCurrency)
-    : filteredAccounts;
+  const selectedAccounts = useMemo(
+    () => accounts.filter((a) => selectedIds.includes(a.id)),
+    [accounts, selectedIds]
+  );
 
-  // 全選/取消全選（只全選跟目前鎖定地區相同的帳號）
-  const handleSelectAll = () => {
-    if (selectedIds.length === selectableAccounts.length) {
+  const selectedCurrencies = useMemo(() => {
+    const set = new Set<string>();
+    for (const acc of selectedAccounts) {
+      set.add(acc.currency || 'HKD');
+    }
+    return [...set];
+  }, [selectedAccounts]);
+
+  const hasCurrencyMismatch = selectedCurrencies.length > 1;
+  const singleCurrency = selectedCurrencies.length === 1 ? selectedCurrencies[0] : null;
+  const totalSelectedBalance = selectedAccounts.reduce((sum, a) => sum + a.balance, 0);
+
+  // 可安全全選的幣別範圍：若已選則以已選第一個帳號幣別為主，否則看目前篩選列表是否有單一幣別
+  const filteredCurrencies = useMemo(() => {
+    const set = new Set<string>();
+    for (const acc of filteredAccounts) {
+      set.add(acc.currency || 'HKD');
+    }
+    return [...set];
+  }, [filteredAccounts]);
+
+  const targetSelectAllCurrency =
+    singleCurrency ?? (filteredCurrencies.length === 1 ? filteredCurrencies[0] : null);
+
+  const selectableForAll = useMemo(() => {
+    if (!targetSelectAllCurrency) return [];
+    return filteredAccounts.filter(
+      (a) => (a.currency || 'HKD') === targetSelectAllCurrency
+    );
+  }, [filteredAccounts, targetSelectAllCurrency]);
+
+  const allSelectedInGroup =
+    selectableForAll.length > 0 &&
+    selectableForAll.every((a) => selectedIds.includes(a.id));
+
+  const handleToggleSelectAll = () => {
+    if (selectedIds.length > 0 && (allSelectedInGroup || !targetSelectAllCurrency)) {
       onSelectionChange([]);
-    } else {
-      onSelectionChange(selectableAccounts.map((a) => a.id));
+      return;
+    }
+    if (selectableForAll.length > 0) {
+      const next = new Set(selectedIds);
+      for (const acc of selectableForAll) {
+        next.add(acc.id);
+      }
+      onSelectionChange([...next]);
     }
   };
 
-  // 單獨選擇/取消選擇
-  const handleToggle = (accountId: string) => {
-    if (selectedIds.includes(accountId)) {
+  const handleToggle = (accountId: string, checked: boolean) => {
+    if (checked) {
+      if (!selectedIds.includes(accountId)) {
+        onSelectionChange([...selectedIds, accountId]);
+      }
+    } else {
       onSelectionChange(selectedIds.filter((id) => id !== accountId));
-      return;
     }
-    const account = accounts.find((a) => a.id === accountId);
-    if (lockedCurrency && account && (account.currency || 'HKD') !== lockedCurrency) {
-      return; // 地區不同，不允許加入這次批次選取
-    }
-    onSelectionChange([...selectedIds, accountId]);
   };
 
   if (loading) {
     return (
-      <Box
-        bg="bg.panel"
-        backdropFilter="blur(20px)"
-        border="1px solid"
-        borderColor="border.default"
-        borderRadius="xl"
-        p={6}
-        shadow="xl"
-      >
-        <VStack gap={4}>
-          <Spinner size="lg" color="blue.400" />
-          <Text color="fg.muted">載入帳號中...</Text>
-        </VStack>
-      </Box>
+      <Card frame={false} inset={false} className="border-border bg-background-subtle rounded-xl">
+        <div className="flex flex-col items-center justify-center gap-3 py-12">
+          <Loader aria-label="載入帳號列表" className="w-40" />
+          <p className="text-xs text-foreground-muted">載入可加值帳號中</p>
+        </div>
+      </Card>
     );
   }
 
   return (
-    <Box
-      bg="bg.panel"
-      backdropFilter="blur(20px)"
-      border="1px solid"
-      borderColor="border.default"
-      borderRadius="xl"
-      overflow="hidden"
-      shadow="xl"
-    >
-      {/* Header */}
-      <Box p={6} borderBottom="1px solid" borderColor="border.default">
-        <VStack gap={4} align="stretch">
-          <HStack justify="space-between">
-            <HStack gap={2}>
-              <Box p={2} bg="bg.subtle" rounded="lg">
-                <Icon as={Users} color="blue.400" boxSize={5} />
-              </Box>
-              <Text color="fg.default" fontSize="lg" fontWeight="bold">
-                選擇加值帳號
-              </Text>
-            </HStack>
-            <Badge colorPalette="blue" variant="solid" fontSize="sm">
-              已選擇 {selectedIds.length} / {selectableAccounts.length}
-            </Badge>
-          </HStack>
-          {lockedCurrency && (
-            <Text fontSize="xs" color="fg.muted">
-              已鎖定加值地區：{lockedCurrency}，只能繼續選擇同地區的帳號
-            </Text>
-          )}
+    <Card frame={false} inset={false} className="border-border bg-background-subtle rounded-xl">
+      <CardHeader className="border-b border-border p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle render={<h2 />} className="text-base font-semibold">
+              選擇加值帳號
+            </CardTitle>
+            <CardDescription className="text-xs">
+              單次批次加值僅能套用相同地區幣別的帳號；可於上方篩選或個別勾選。
+            </CardDescription>
+          </div>
+          <Badge variant="soft" size="md" className="font-mono tabular-nums">
+            已選 {selectedIds.length} / {filteredAccounts.length} 個帳號
+          </Badge>
+        </div>
 
-          {/* 搜尋框 */}
-          <Box position="relative">
-            <Icon
-              as={Search}
-              position="absolute"
-              left={3}
-              top="50%"
-              transform="translateY(-50%)"
-              color="fg.muted"
-            />
+        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="w-full sm:max-w-xs">
             <Input
-              placeholder="搜尋帳號或群組名稱..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              pl={10}
-              bg="bg.subtle"
-              borderColor="border.default"
-              color="fg.default"
-              _placeholder={{ color: 'fg.muted' }}
-              _focus={{ borderColor: 'focus.ring', boxShadow: '0 0 0 1px var(--chakra-colors-focus-ring)' }}
-              borderRadius="lg"
+              placeholder="在此篩選帳號或群組..."
+              aria-label="在帳號清單內搜尋"
+              clearable
+              onClear={() => setSearchQuery('')}
+              startSlot={<Search size={15} strokeWidth={1.5} className="text-foreground-muted" />}
             />
-          </Box>
+          </div>
 
-          {/* 全選按鈕 */}
-          <HStack justify="space-between">
-            <HStack
-              gap={2}
-              cursor="pointer"
-              onClick={handleSelectAll}
-              _hover={{ opacity: 0.8 }}
-            >
-              <Icon
-                as={selectedIds.length === selectableAccounts.length && selectableAccounts.length > 0 ? CheckSquare : Square}
-                color={selectedIds.length === selectableAccounts.length && selectableAccounts.length > 0 ? 'blue.400' : 'fg.muted'}
-              />
-              <Text color="fg.muted" fontSize="sm">
-                {selectedIds.length === selectableAccounts.length ? '取消全選' : '全選'}
-              </Text>
-            </HStack>
-            
-            {selectedIds.length > 0 && (
-              <HStack gap={2}>
-                <Icon as={Wallet} color="blue.400" />
-                <Text color="blue.400" fontSize="sm" fontWeight="medium">
-                  總餘額: ${totalBalance.toFixed(2)}
-                </Text>
-              </HStack>
+          <div className="flex flex-wrap items-center gap-3">
+            {selectedIds.length > 0 && singleCurrency && (
+              <span className="font-mono text-xs text-foreground-muted tabular-nums">
+                已選現有餘額合計：{' '}
+                <strong className="text-foreground-intense">
+                  {formatCurrency(totalSelectedBalance, singleCurrency)}
+                </strong>
+              </span>
             )}
-          </HStack>
-        </VStack>
-      </Box>
 
-      {/* 帳號列表 */}
-      <Box p={6}>
-        <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} gap={3}>
-          {filteredAccounts.map((account) => {
-            const isSelected = selectedIds.includes(account.id);
-            const typeMeta = getAccountTypeMeta(account.account_type);
-            const accountCurrency = account.currency || 'HKD';
-            const isCurrencyBlocked = !!lockedCurrency && !isSelected && accountCurrency !== lockedCurrency;
-
-            return (
-              <Box
-                key={account.id}
-                p={4}
-                bg={isSelected ? 'bg.emphasized' : 'bg.subtle'}
-                borderRadius="lg"
-                border="1px solid"
-                borderColor={isSelected ? 'blue.500' : 'border.default'}
-                borderLeftWidth="3px"
-                borderLeftColor={`${typeMeta.colorPalette}.solid`}
-                cursor={isCurrencyBlocked ? 'not-allowed' : 'pointer'}
-                opacity={isCurrencyBlocked ? 0.4 : 1}
-                onClick={() => !isCurrencyBlocked && handleToggle(account.id)}
-                transition="all 0.2s"
-                _hover={isCurrencyBlocked ? undefined : {
-                  borderColor: isSelected ? 'blue.400' : 'border.emphasized',
-                  bg: isSelected ? 'bg.hover' : 'bg.muted',
-                }}
+            {selectedIds.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => onSelectionChange([])}
               >
-                <HStack justify="space-between" mb={2}>
-                  <HStack gap={2}>
-                    <Icon
-                      as={isSelected ? CheckSquare : Square}
-                      color={isSelected ? 'blue.400' : 'fg.muted'}
-                    />
-                    <Text color="fg.default" fontSize="sm" fontWeight="medium">
-                      {account.apple_id || '未知帳號'}
-                    </Text>
-                  </HStack>
-                  {isCurrencyBlocked && (
-                    <Badge colorPalette="gray" fontSize="10px">地區不同</Badge>
-                  )}
-                </HStack>
+                清除選取
+              </Button>
+            )}
 
-                <VStack gap={1} align="stretch">
-                  <HStack gap={1}>
-                    <Badge colorPalette={typeMeta.colorPalette} variant="subtle" fontSize="xs" width="fit-content">
-                      <Icon as={typeMeta.icon} boxSize={2.5} mr={1} />
-                      {typeMeta.label}
-                    </Badge>
-                    <Badge colorPalette="orange" variant="subtle" fontSize="xs" width="fit-content">
-                      {accountCurrency}
-                    </Badge>
-                  </HStack>
-                  {account.telegram_group_name && (
-                    <Badge colorPalette="blue" variant="subtle" fontSize="xs" width="fit-content">
-                      {account.telegram_group_name}
-                    </Badge>
-                  )}
-                  
-                  <HStack justify="space-between">
-                    <Text color="fg.muted" fontSize="xs">
-                      目前餘額
-                    </Text>
-                    <Text color="blue.400" fontSize="sm" fontWeight="bold">
-                      ${account.balance.toFixed(2)}
-                    </Text>
-                  </HStack>
-                </VStack>
-              </Box>
-            );
-          })}
-        </SimpleGrid>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={selectableForAll.length === 0 && selectedIds.length === 0}
+              onClick={handleToggleSelectAll}
+            >
+              {allSelectedInGroup
+                ? `取消全選 (${targetSelectAllCurrency})`
+                : targetSelectAllCurrency
+                  ? `全選 ${targetSelectAllCurrency} 帳號`
+                  : '請先篩選單一幣別'}
+            </Button>
+          </div>
+        </div>
 
-        {filteredAccounts.length === 0 && (
-          <VStack gap={2} py={8}>
-            <Icon as={Users} color="fg.muted" boxSize={8} />
-            <Text color="fg.muted">
-              {searchQuery ? '沒有找到符合條件的帳號' : '沒有可選擇的帳號'}
-            </Text>
-          </VStack>
+        {hasCurrencyMismatch && (
+          <Alert variant="warning" className="mt-3">
+            <AlertIcon>
+              <AlertTriangle size={16} strokeWidth={1.5} />
+            </AlertIcon>
+            <AlertTitle>偵測到多種地區幣別混選</AlertTitle>
+            <AlertDescription>
+              目前已勾選 <span className="font-mono">{selectedCurrencies.join('、')}</span>{' '}
+              等不同貨幣帳號。為避免匯率與面額誤植，預覽後將禁止跨幣別送出。
+            </AlertDescription>
+          </Alert>
         )}
-      </Box>
-    </Box>
+      </CardHeader>
+
+      <div className="p-5">
+        {filteredAccounts.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-background py-10 text-center">
+            <Users size={22} strokeWidth={1.5} className="text-foreground-muted" />
+            <p className="text-sm font-medium text-foreground-intense">
+              {searchQuery ? '沒有符合條件的帳號' : '沒有可選擇的帳號'}
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {filteredAccounts.map((account) => {
+              const isSelected = selectedIds.includes(account.id);
+              const typeMeta = getAccountTypeMeta(account.account_type);
+              const TypeIcon = typeMeta.icon;
+              const accountCurrency = account.currency || 'HKD';
+
+              return (
+                <label
+                  key={account.id}
+                  className={`flex cursor-pointer flex-col justify-between gap-3 rounded-lg border p-3.5 transition-colors ${
+                    isSelected
+                      ? 'border-border-intense bg-background-muted'
+                      : 'border-border bg-background hover:border-border-strong'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <Checkbox
+                      checked={isSelected}
+                      onCheckedChange={(checked) =>
+                        handleToggle(account.id, Boolean(checked))
+                      }
+                      className="mt-0.5"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p className="truncate font-mono text-sm font-medium text-foreground-intense">
+                        {account.apple_id || '未知帳號'}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="soft" size="xs">
+                          <TypeIcon size={11} data-icon="start" />
+                          {typeMeta.label}
+                        </Badge>
+                        <Badge variant="outline" size="xs" className="font-mono">
+                          {accountCurrency}
+                        </Badge>
+                        {account.telegram_group_name && (
+                          <Badge variant="info" size="xs">
+                            {account.telegram_group_name}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-border pt-2 text-xs">
+                    <span className="text-foreground-muted">目前餘額</span>
+                    <span className="font-mono font-semibold text-foreground-intense tabular-nums">
+                      {formatCurrency(account.balance, accountCurrency)}
+                    </span>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }
