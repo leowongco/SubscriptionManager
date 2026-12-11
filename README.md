@@ -6,14 +6,18 @@ Subscription Master 是一個自架（self-hosted）的全端訂閱與帳號餘�
 
 ## 🌟 核心功能 (Features)
 
-* **📊 總覽儀表板**：即時掌握所有帳號總餘額，自動推算本月預期支出，餘額不足 2 個月時發出警報，並列出即將生效的個別調價。
-* **🔗 訂閱關係對應**：`[群組/主帳號] -> [群組成員] -> [Apple 帳號付款人] -> [多項訂閱服務]` 的視覺化卡片。每筆訂閱可獨立設定「服務登入帳號」（例如某個訂閱實際是用 Google 帳號登入 YouTube，但扣款仍走 Apple 帳號餘額）。
-* **🌍 帳號地區與貨幣鎖定**：每個帳號可設定 App Store 地區（香港/土耳其/美國⋯），該帳號之後的加值與訂閱扣款都會強制使用對應貨幣，前後端雙重檢查、跨地區批次加值會被擋下。
+* **📊 總覽儀表板與報表匯出**：即時掌握所有帳號折合港幣總餘額，整合過去 6 個月總餘額走勢圖（`GET /api/history/trend`），自動推算本月預期支出與即將生效的個別調價，餘額不足 2 個月時發出警報，並支援匯出含 UTF-8 BOM 的 CSV 財務報表。
+* **💳 儲值帳號管理與收支時間軸**：支援「高密度帳本表格 / 卡片」雙視圖切換與 Telegram 群組篩選；點擊帳號可開啟右側詳情抽屜（`AccountDetailDrawer`），以時間軸統一檢視加值扣款流水與手動調帳稽核紀錄。
+* **🔗 訂閱關係對應**：`[群組/主帳號] -> [群組成員] -> [Apple 帳號付款人] -> [多項訂閱服務]` 的視覺化卡片，可直接喚起調帳對話框修正餘額。每筆訂閱可獨立設定「服務登入帳號」（例如某個訂閱實際是用 Google 帳號登入 YouTube，但扣款仍走 Apple 帳號餘額）。
+* **🌍 帳號地區與貨幣鎖定**：每個帳號可設定 App Store 地區（香港/土耳其/美國/台灣/阿根廷），該帳號之後的加值與訂閱扣款都會強制使用對應貨幣，前後端雙重檢查、跨地區批次加值會被擋下。
 * **📈 每筆訂閱獨立調價排程**：同一服務在不同帳號上可能因各自續訂週期而有不同的調漲生效日，調漲後價格／生效日是每筆訂閱各自設定，不是全服務共用。
 * **💳 禮品卡批次加值**：批次輸入多張 Apple Gift Card 序號與金額，寫入對應帳號餘額，附帶歷史紀錄。
 * **🛠️ 服務定價管理**：維護各項服務的價格、計費週期，可設定預設調漲計畫（新增訂閱時作為預設值繼承）。
 * **🤖 自動扣款與 Telegram 通知**：容器內建 `node-cron` 每日排程，依每筆訂閱的起始扣款日與月/年費自動分攤扣款，餘額觸底時透過 Telegram Bot 通知。
-* **💬 Telegram 繳費提醒 Bot**：兩種提醒方式可並用——① 幫 Telegram 群組設定 chat_id，未繳費名單會整批發到群組聊天室；② 成員個別綁定自己的 Telegram 後，會收到私訊提醒，可在對話裡按「我已繳費」回報。兩種回報都只是待確認狀態，仍要管理員在後台按「確認收款」才會真的標記為已繳費，避免任何人隨口一按就讓系統誤判收到錢。
+* **💬 Telegram 群組、帳單週期與繳費提醒 Bot**：
+  - 群組列表即時顯示本期收款進度，詳情頁提供完整的帳單週期新增／編輯／刪除、管理關聯訂閱、收款確認／取消與成員退款登記。
+  - 兩種催繳方式可並用——① 幫 Telegram 群組設定 chat_id，未繳費名單會整批發到群組聊天室；② 成員個別綁定自己的 Telegram 後，會收到私訊提醒，可在對話裡按「我已繳費」回報。兩種回報都只是待確認狀態，仍要管理員在後台按「確認收款」才會真的標記為已繳費，避免任何人隨口一按就讓系統誤判收到錢。
+* **⌨️ 全域指令面板 (`⌘K`)**：支援鍵盤快速鍵 `⌘K` / `Ctrl+K` 快速跳轉頁面、搜尋帳號與服務並執行常用操作。
 * **🔒 登入保護**：進站要先過一個網頁登入表單（帳密即 `.env` 的 `APP_USERNAME`/`APP_PASSWORD`），登入後用 session cookie 維持 7 天，避免部署到公開 VPS 後任何人都能讀寫財務資料；`/api/*` 也同時支援 HTTP Basic Auth，方便 curl/腳本呼叫。
 
 ---
@@ -22,8 +26,8 @@ Subscription Master 是一個自架（self-hosted）的全端訂閱與帳號餘�
 
 ### 前端
 * React 19 + TypeScript + Vite
-* Chakra UI v3 + Lucide/React Icons
-* React Router v7、SWR、Recharts
+* @appica/ui-react (Appica UI) + Tailwind CSS v4 + Lucide Icons
+* React Router v7、SWR、Recharts（支援 `⌘K` 全域指令面板與 CSV 帳務報表匯出）
 
 ### 後端
 * Node.js + Express
@@ -158,8 +162,8 @@ npm run dev
 ### 測試
 
 ```bash
-npm test          # 前端：vitest，測 src/lib 底下的工具函數
-cd server && npm test   # 後端：node:test + supertest，測認證、刪除防呆、貨幣驗證等 API 行為
+npm test                # 前端：vitest（28 個測試，涵蓋獨立調價、貨幣換算與 CSV 報表匯出）
+cd server && npm test   # 後端：node:test + supertest（27 個整合測試，涵蓋認證、刪除防呆、貨幣驗證、趨勢與帳單週期）
 ```
 
 `.github/workflows/test.yml` 會在每次 push/PR 時自動跑這兩組測試 + build。
@@ -183,22 +187,36 @@ cd server && npm test   # 後端：node:test + supertest，測認證、刪除防
 
 ```
 SubscriptionManager/
-├── src/                    # 前端源碼
+├── src/                        # 前端源碼（React 19 + Appica UI）
 │   ├── components/
-│   ├── pages/
-│   ├── lib/
-│   └── types/
-├── server/                 # 自架後端（Express + better-sqlite3）
+│   │   ├── accounts/           # 帳號表格、卡片、調帳與收支時間軸抽屜
+│   │   ├── dashboard/          # 餘額走勢圖、警示卡與快速操作
+│   │   ├── mapping/            # 訂閱關係卡片與管理表單對話框
+│   │   ├── recharge/           # 禮品卡批次加值元件
+│   │   ├── telegram-groups/    # 群組卡片、帳單週期與退款對話框
+│   │   ├── CommandMenu.tsx     # ⌘K 全域指令面板
+│   │   ├── Layout.tsx          # App Shell 側邊欄與行動端抽屜
+│   │   └── chart.tsx           # Appica Chart Layer 封裝
+│   ├── context/                # 認證狀態 Context
+│   ├── pages/                  # 頁面元件（Dashboard、Accounts、Mapping 等）
+│   ├── lib/                    # API、匯率、獨立調價、報表匯出與工具函式
+│   └── types/                  # TypeScript 型別定義
+├── server/                     # 自架後端（Express + better-sqlite3）
 │   └── src/
-│       ├── routes/         # API 路由
-│       ├── middleware/     # Basic Auth
-│       ├── lib/            # audit/telegram/currency 等工具
-│       ├── schema.sql      # 資料庫結構
-│       └── cron.ts         # 每日自動扣款排程
-├── docs/                   # 文檔
-├── Dockerfile              # 前端+後端多階段建置
-├── docker-compose.yml      # 本機 build 部署
-└── docker-compose.prod.yml # 使用 CI 建置好的 image 部署
+│       ├── routes/             # API 路由（accounts、history、billingCycles 等）
+│       ├── middleware/         # Session / Basic Auth 雙軌認證
+│       ├── lib/                # audit / telegram / currency 等工具
+│       ├── schema.sql          # 資料庫結構
+│       ├── cron.ts             # 每日自動扣款排程
+│       └── reminders.ts        # Telegram 定期繳費催繳排程
+├── .agents/rules/              # Antigravity 模型分層協作規則
+├── docs/                       # API 與部署文檔
+├── DESIGN.md                   # 沉著帳本設計系統與 Token 規範
+├── GEMINI.md                   # 專案架構脈絡與開發守則
+├── CHANGELOG.md                # 版本更新紀錄
+├── Dockerfile                  # 前端+後端多階段建置
+├── docker-compose.yml          # 本機 build 部署
+└── docker-compose.prod.yml     # 使用 CI 建置好的 image 部署
 ```
 
 ---

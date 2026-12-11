@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-11
+
+### Added
+- **全站介面重設計與沉著帳本美學（Calm Ledger Aesthetic）**：遷移至 `@appica/ui-react@1.6.0` + Tailwind CSS `v4.3.5`，導入設計規範 [`DESIGN.md`](DESIGN.md)、`Noto Sans TC` + `JetBrains Mono` 等寬數字排版（`tabular-nums`），以及 `⌘K` / `Ctrl+K` 全域指令面板 [`CommandMenu.tsx`](src/components/CommandMenu.tsx)
+- **綜合儀表板趨勢分析與報表匯出**：新增真實過去 6 個月折合港幣總餘額走勢 API（`GET /api/history/trend`）與 AreaChart 走勢圖，並新增支援含 UTF-8 BOM 的 CSV 財務報表匯出
+- **儲值帳號管理視圖升級與收支時間軸抽屜**：支援「高密度帳本表格 / 卡片」雙視圖切換、Telegram 群組下拉篩選，並新增右側滑出詳情抽屜 [`AccountDetailDrawer.tsx`](src/components/accounts/AccountDetailDrawer.tsx)，以時間軸整合展示收支異動明細與手動調帳稽核紀錄
+- **Telegram 群組進度追蹤與完整帳單週期／退款管理**：群組列表即時顯示本期收款進度（已繳／總人數、每人金額），詳情頁補齊完整的「帳單週期新增／編輯／刪除（[`BillingCycleDialog.tsx`](src/components/telegram-groups/BillingCycleDialog.tsx)）」、「成員收款確認／取消」與「成員退款對話框（[`RefundPaymentDialog.tsx`](src/components/telegram-groups/RefundPaymentDialog.tsx)）」
+- **專案協作與開發規範**：建立 Antigravity 專案開發規範 [`GEMINI.md`](GEMINI.md) 與 Carbon/Flash 雙層模型省 Token 協作規則 [`.agents/rules/model-tiering.md`](.agents/rules/model-tiering.md)
+- **自動化測試擴充**：新增前後端共 20 個自動化測試（涵蓋獨立調價計算、CSV 轉義匯出、趨勢計算、批次加值跨幣別阻擋、帳單週期生命週期與退款稽核）
+
+### Changed
+- **前端大型頁面元件化拆分**：將原 1,150 行的 `Mapping.tsx` 與 `Accounts.tsx` 拆分為單一職責子元件（全站元件均控制在 350 行以內）
+- **統一破壞性確認彈窗**：全站刪除與破壞性操作確認統一改用 Appica `AlertDialog`，取代瀏覽器原生 `window.confirm()`
+- **後端錯誤格式與優雅關閉**：後端所有路由錯誤回應統一為 `{ error: string }` JSON 格式，並於 [`server/src/index.ts`](server/src/index.ts) 補上 `SIGINT` / `SIGTERM` 優雅關閉機制
+
+### Fixed
+- **修復「訂閱關係對應」頁調帳與編輯帳號問題**：修正點擊餘額仍使用已失效的 `window.prompt()` + `PUT /api/accounts` 導致無法調帳的問題，改為開啟共用 [`BalanceAdjustDialog.tsx`](src/components/accounts/BalanceAdjustDialog.tsx)；編輯帳號表單移除無效餘額欄位並補齊 `mutateAccounts()` 即時刷新
+- **修復獨立調價與低餘額可用月數計算**：修正預估月支出與自動扣款低餘額月數（Runway）未納入已生效獨立調價（`next_price` / `effective_date`）的問題，以及低餘額警報僅以當日扣款額為分母導致高估可用月數的問題
+- **修復 Telegram 群組詳情顯示與清空欄位問題**：修正 `TelegramGroupDetail` 帳單週期卡片因後端未 JOIN `members` 而顯示 `成員 <uuid>` 的問題，以及 `PUT /api/telegram-groups` 無法清空 `telegram_link` 與 `notes` 的問題
+- **修復帳號刪除 SQLite 外鍵錯誤**：修正刪除曾有群組收款紀錄的帳號時觸發 SQLite 外鍵 `500` 錯誤的問題，改回傳友善 `400` 提示
+- **修復登入限流誤計**：修正 `loginLimiter` 誤將 `400` / `404` 業務驗證錯誤計入登入失敗限流次數的問題
+
+### Removed
+- 移除 `@chakra-ui/react`、`@emotion/react`、`next-themes`、`@radix-ui/*`、`class-variance-authority` 及舊 `src/theme/`、`src/components/ui/`、`components.json` 殘留檔
+
 ## [1.4.0] - 2026-08-06
 
 ### Added
