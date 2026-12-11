@@ -80,7 +80,7 @@ subscriptionsRouter.post('/', (req, res) => {
 
 subscriptionsRouter.put('/', (req, res) => {
   const id = req.query.id as string | undefined;
-  if (!id) return res.status(400).send('Missing ID');
+  if (!id) return res.status(400).json({ error: 'Missing ID' });
 
   const existing = db.prepare('SELECT * FROM subscriptions WHERE id = ?').get(id) as any;
   if (!existing) return res.status(404).json({ error: 'Subscription not found' });
@@ -119,7 +119,7 @@ subscriptionsRouter.put('/', (req, res) => {
 
 subscriptionsRouter.delete('/', (req, res) => {
   const id = req.query.id as string | undefined;
-  if (!id) return res.status(400).send('Missing ID');
+  if (!id) return res.status(400).json({ error: 'Missing ID' });
 
   const existing = db.prepare('SELECT * FROM subscriptions WHERE id = ?').get(id) as any;
 

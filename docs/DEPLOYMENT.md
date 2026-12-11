@@ -12,4 +12,20 @@
 4. 資料庫存在 named volume `subscription-manager-data`，重建容器不會遺失資料
 5. 每日自動扣款由容器內建的 `node-cron` 排程執行，不需要額外設定外部 cron
 
+## 升級至 v1.5.0
+
+`v1.5.0` 無任何資料庫結構破壞性變更（向後相容既有 SQLite 資料）。若採用本機建置部署，僅需拉取最新程式碼並重建容器即可平滑升級：
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+若使用 GitHub Actions 預先建置好的映像檔（`docker-compose.prod.yml`），請執行：
+
+```bash
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d
+```
+
 如需舊版 Cloudflare Pages 部署方式（已停用，僅供歷史參考），請查閱 git 歷史紀錄中此檔案的舊版本。

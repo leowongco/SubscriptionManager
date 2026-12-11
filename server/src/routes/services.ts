@@ -47,7 +47,7 @@ servicesRouter.post('/', (req, res) => {
 servicesRouter.put('/', (req, res) => {
   const body = req.body || {};
   const id = body.id;
-  if (!id) return res.status(400).send('Missing Service ID');
+  if (!id) return res.status(400).json({ error: 'Missing Service ID' });
 
   const existing = db.prepare('SELECT * FROM services WHERE id = ?').get(id) as any;
   if (!existing) return res.status(404).json({ error: 'Service not found' });
@@ -75,7 +75,7 @@ servicesRouter.put('/', (req, res) => {
 
 servicesRouter.delete('/', (req, res) => {
   const id = req.query.id as string | undefined;
-  if (!id) return res.status(400).send('Missing Service ID');
+  if (!id) return res.status(400).json({ error: 'Missing Service ID' });
 
   const existing = db.prepare('SELECT * FROM services WHERE id = ?').get(id) as any;
   if (!existing) return res.status(404).json({ error: 'Service not found' });

@@ -27,6 +27,7 @@ export async function runSync(): Promise<{ processed: number; alerts_sent: numbe
 
   const lowBalanceAlerts: string[] = [];
   const accountsMap = new Map<string, AccountDeduction>();
+  const monthlyBurnByAccount = new Map<string, number>();
   const historyInserts: { accountId: string; deduction: number; serviceName: string }[] = [];
   const deductedSubscriptionIds: string[] = [];
 
@@ -38,6 +39,14 @@ export async function runSync(): Promise<{ processed: number; alerts_sent: numbe
   for (const sub of rawSubs) {
     if (!sub.base_price) continue;
 
+    const currentPrice =
+      sub.effective_date && String(sub.effective_date).slice(0, 10) <= todayStr && sub.next_price != null
+        ? Number(sub.next_price)
+        : Number(sub.base_price);
+
+    const monthlyBurn = sub.cycle === 'yearly' ? currentPrice / 12 : currentPrice;
+    monthlyBurnByAccount.set(sub.account_id, (monthlyBurnByAccount.get(sub.account_id) || 0) + monthlyBurn);
+
     const startDate = sub.start_date ? new Date(sub.start_date) : today;
     // 扣款錨點日超過當月天數時（例如訂閱從 31 號開始，但當月只有 30 天甚至 28 天），
     // 改在當月最後一天扣款，而不是整個月都因為「找不到 31 號」而被跳過不扣。
@@ -46,15 +55,7 @@ export async function runSync(): Promise<{ processed: number; alerts_sent: numbe
 
     if (sub.last_deducted_date === todayStr) continue;
 
-    let currentPrice = sub.base_price;
-    if (sub.next_price && sub.effective_date && new Date(sub.effective_date) <= today) {
-      currentPrice = sub.next_price;
-    }
-
-    let deduction = currentPrice;
-    if (sub.cycle === 'yearly') {
-      deduction = currentPrice / 12;
-    }
+    const deduction = monthlyBurn;
 
     if (!accountsMap.has(sub.account_id)) {
       accountsMap.set(sub.account_id, {
@@ -91,10 +92,11 @@ export async function runSync(): Promise<{ processed: number; alerts_sent: numbe
       db.prepare('UPDATE accounts SET balance = ?, last_sync_date = ? WHERE id = ?')
         .run(newBalance, new Date().toISOString(), accountId);
 
-      const roughMonthsLeft = newBalance / data.deductionsTotal;
+      const totalMonthlyBurn = monthlyBurnByAccount.get(accountId) || data.deductionsTotal;
+      const roughMonthsLeft = totalMonthlyBurn > 0 ? newBalance / totalMonthlyBurn : Infinity;
       if (roughMonthsLeft < 2) {
         lowBalanceAlerts.push(
-          `⚠️ Low Balance Alert\nApple ID: ${data.apple_id}\nDeducted Services: ${data.servicesDeducted.join(', ')}\nNew Balance: ${newBalance.toFixed(2)}\nEstimated Runaway: < 2 months`
+          `⚠️ Low Balance Alert\nApple ID: ${data.apple_id}\nDeducted Services: ${data.servicesDeducted.join(', ')}\nNew Balance: ${newBalance.toFixed(2)}\nEstimated Runway: < 2 months`
         );
       }
     }
@@ -123,6 +125,6 @@ syncRouter.post('/', async (req, res) => {
     const result = await runSync();
     res.json({ message: 'Monthly deduction executed successfully', ...result });
   } catch (error: any) {
-    res.status(500).send(error.message);
+    res.status(500).json({ error: error.message || 'Internal Server Error' });
   }
 });

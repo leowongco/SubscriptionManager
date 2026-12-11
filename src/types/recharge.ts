@@ -1,5 +1,3 @@
-// 批次加值相關類型定義
-
 import type { AccountType } from '@/lib/accountType';
 
 export interface RechargeAccount {
@@ -7,7 +5,7 @@ export interface RechargeAccount {
   apple_id: string | null;
   account_type?: AccountType;
   balance: number;
-  currency?: string;
+  currency: string;
   telegram_group_id?: string | null;
   telegram_group_name?: string | null;
 }
@@ -25,7 +23,7 @@ export interface RechargePreview {
   current_balance: number;
   recharge_amount: number;
   new_balance: number;
-  currency?: string;
+  currency: string;
 }
 
 export interface RechargeResult {
@@ -34,6 +32,7 @@ export interface RechargeResult {
   success: boolean;
   message?: string;
   new_balance?: number;
+  currency?: string;
 }
 
 export interface RechargeProgress {
@@ -56,5 +55,7 @@ export interface BatchRechargeRequest {
 export interface BatchRechargeResponse {
   message: string;
   processed: number;
+  success: number;
+  failed: number;
   results: RechargeResult[];
 }

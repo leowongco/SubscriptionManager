@@ -36,3 +36,6 @@ server/public
 *.njsproj
 *.sln
 *.sw?
+
+# Local Antigravity skills (keep .agents/rules/ tracked)
+.agents/skills/

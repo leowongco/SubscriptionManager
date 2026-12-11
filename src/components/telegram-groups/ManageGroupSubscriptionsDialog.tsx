@@ -1,22 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Text, VStack, HStack, Button, Spinner } from '@chakra-ui/react';
 import {
-  DialogRoot,
+  Dialog,
+  DialogBody,
+  DialogClose,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogBody,
-  DialogFooter,
-  DialogCloseTrigger,
-} from '../ui/dialog';
-import { Checkbox } from '../ui/checkbox';
+} from '@appica/ui-react/dialog';
+import { Checkbox } from '@appica/ui-react/checkbox';
+import { ScrollArea } from '@appica/ui-react/scroll-area';
+import { Button } from '@appica/ui-react/button';
+import { Spinner } from '@appica/ui-react/spinner';
+import { Badge } from '@appica/ui-react/badge';
 import { api } from '@/lib/api';
-import { toaster } from '../ui/toaster';
+import { notify } from '@/lib/toast';
 
 interface SubscriptionOption {
   id: string;
   service_name: string;
   apple_id: string;
+  service_account?: string | null;
   telegram_group_id: string | null;
   telegram_group_name: string | null;
 }
@@ -27,6 +32,7 @@ interface AccountWithSubscriptions {
   subscriptions?: Array<{
     id: string;
     service_name: string;
+    service_account?: string | null;
     telegram_group_id: string | null;
     telegram_group_name: string | null;
   }>;
@@ -50,7 +56,7 @@ export default function ManageGroupSubscriptionsDialog({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [accounts, setAccounts] = useState<AccountWithSubscriptions[]>([]);
-  // subscription_id -> 目前勾選狀態（初始值是「這筆訂閱現在是不是屬於這個群組」）
+  // subscription_id -> 目前勾選狀態（初始值代表該訂閱目前是否屬於此群組）
   const [checkedState, setCheckedState] = useState<Record<string, boolean>>({});
   const [initialState, setInitialState] = useState<Record<string, boolean>>({});
 
@@ -59,7 +65,8 @@ export default function ManageGroupSubscriptionsDialog({
 
     let cancelled = false;
     setLoading(true);
-    api.getAccounts()
+    api
+      .getAccounts()
       .then((data: AccountWithSubscriptions[]) => {
         if (cancelled) return;
         setAccounts(data);
@@ -73,13 +80,19 @@ export default function ManageGroupSubscriptionsDialog({
         setInitialState(initial);
       })
       .catch((error) => console.error('Failed to load accounts:', error))
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [open, groupId]);
 
   const handleSave = async () => {
-    const changedIds = Object.keys(checkedState).filter((id) => checkedState[id] !== initialState[id]);
+    const changedIds = Object.keys(checkedState).filter(
+      (id) => checkedState[id] !== initialState[id]
+    );
     if (changedIds.length === 0) {
       onOpenChange(false);
       return;
@@ -87,14 +100,14 @@ export default function ManageGroupSubscriptionsDialog({
 
     setSaving(true);
     try {
-      await Promise.all(changedIds.map((subId) =>
-        api.updateSubscription(subId, { telegram_group_id: checkedState[subId] ? groupId : null })
-      ));
-      toaster.create({
-        title: '已更新關聯訂閱',
-        description: `異動了 ${changedIds.length} 筆訂閱的群組關聯`,
-        type: 'success',
-      });
+      await Promise.all(
+        changedIds.map((subId) =>
+          api.updateSubscription(subId, {
+            telegram_group_id: checkedState[subId] ? groupId : null,
+          })
+        )
+      );
+      notify.success('已更新關聯訂閱', `已異動 ${changedIds.length} 筆訂閱的群組關聯`);
       onOpenChange(false);
       onSaved();
     } catch (error) {
@@ -109,86 +122,93 @@ export default function ManageGroupSubscriptionsDialog({
       id: sub.id,
       service_name: sub.service_name,
       apple_id: acc.apple_id,
+      service_account: sub.service_account,
       telegram_group_id: sub.telegram_group_id,
       telegram_group_name: sub.telegram_group_name,
     }))
   );
 
+  const selectedCount = Object.values(checkedState).filter(Boolean).length;
+
   return (
-    <DialogRoot open={open} onOpenChange={(e) => onOpenChange(e.open)}>
-      <DialogContent maxW="520px" variant="glass">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent frame={false} className="w-lg max-w-full">
         <DialogHeader>
-          <DialogTitle>管理「{groupName}」的關聯訂閱</DialogTitle>
-          <DialogCloseTrigger />
+          <DialogTitle>管理關聯訂閱</DialogTitle>
+          <DialogDescription>
+            勾選要納入「{groupName}」收款統計與催繳通知的訂閱項目（已選{' '}
+            <span className="font-mono tabular-nums font-medium text-foreground">
+              {selectedCount}
+            </span>{' '}
+            筆）。
+          </DialogDescription>
         </DialogHeader>
 
         <DialogBody>
           {loading ? (
-            <HStack justify="center" py={8}>
+            <div className="flex items-center justify-center py-10">
               <Spinner />
-            </HStack>
+            </div>
           ) : subscriptionOptions.length === 0 ? (
-            <Text fontSize="sm" color="fg.muted" textAlign="center" py={8}>
-              目前沒有任何訂閱，請先在「訂閱關係對應」頁面新增。
-            </Text>
+            <div className="rounded-lg border border-border bg-background-subtle p-6 text-center text-sm text-foreground-muted">
+              目前沒有任何訂閱項目，請先於「訂閱關係對應」頁面新增訂閱。
+            </div>
           ) : (
-            <VStack align="stretch" gap={2} maxH="420px" overflowY="auto">
-              {subscriptionOptions.map((sub) => {
-                const belongsToOther = sub.telegram_group_id && sub.telegram_group_id !== groupId;
-                return (
-                  <HStack
-                    key={sub.id}
-                    justify="space-between"
-                    p={3}
-                    bg="bg.subtle"
-                    rounded="lg"
-                    border="1px solid"
-                    borderColor="border.default"
-                  >
-                    <Checkbox
-                      checked={checkedState[sub.id] || false}
-                      onCheckedChange={(e) => setCheckedState((prev) => ({ ...prev, [sub.id]: !!e.checked }))}
+            <ScrollArea className="max-h-96 pr-2" scrollbarVisibility="auto">
+              <div className="flex flex-col gap-2">
+                {subscriptionOptions.map((sub) => {
+                  const belongsToOther =
+                    Boolean(sub.telegram_group_id) && sub.telegram_group_id !== groupId;
+                  const checked = checkedState[sub.id] || false;
+
+                  return (
+                    <label
+                      key={sub.id}
+                      className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-background-subtle p-3 transition-colors hover:bg-background-muted"
                     >
-                      <VStack align="start" gap={0}>
-                        <Text fontSize="sm" fontWeight="semibold" color="fg.default">
-                          {sub.apple_id} · {sub.service_name}
-                        </Text>
+                      <Checkbox
+                        className="mt-0.5"
+                        checked={checked}
+                        onCheckedChange={(next) =>
+                          setCheckedState((prev) => ({ ...prev, [sub.id]: next }))
+                        }
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-sm font-medium text-foreground-intense">
+                            {sub.apple_id}
+                          </span>
+                          <Badge variant="outline" size="xs">
+                            {sub.service_name}
+                          </Badge>
+                          {sub.service_account && (
+                            <span className="font-mono text-xs text-foreground-muted">
+                              {sub.service_account}
+                            </span>
+                          )}
+                        </div>
                         {belongsToOther && (
-                          <Text fontSize="xs" color="fg.warning">
-                            目前屬於「{sub.telegram_group_name}」，勾選會改成這個群組
-                          </Text>
+                          <span className="text-xs text-warning-emphasis">
+                            目前歸屬於「{sub.telegram_group_name || '其他群組'}」，勾選後將改為歸屬此群組。
+                          </span>
                         )}
-                      </VStack>
-                    </Checkbox>
-                  </HStack>
-                );
-              })}
-            </VStack>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </ScrollArea>
           )}
         </DialogBody>
 
         <DialogFooter>
-          <HStack gap={3} justify="end" w="full">
-            <DialogCloseTrigger asChild>
-              <Button variant="outline" colorPalette="gray" rounded="xl" h={11} px={6} disabled={saving}>
-                取消
-              </Button>
-            </DialogCloseTrigger>
-            <Button
-              colorPalette="blue"
-              loading={saving}
-              onClick={handleSave}
-              rounded="xl"
-              h={11}
-              px={8}
-              fontWeight="semibold"
-            >
-              儲存
-            </Button>
-          </HStack>
+          <DialogClose render={<Button variant="outline" disabled={saving}>取消</Button>} />
+          <Button onClick={handleSave} disabled={loading || saving}>
+            {saving && <Spinner currentColor data-icon="start" />}
+            儲存變更
+          </Button>
         </DialogFooter>
       </DialogContent>
-    </DialogRoot>
+    </Dialog>
   );
 }
-

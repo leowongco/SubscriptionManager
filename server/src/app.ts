@@ -38,14 +38,15 @@ export function createApp() {
   if (!process.env.APP_PASSWORD) {
     console.warn('[WARN] APP_PASSWORD 未設定，API 與前端目前對任何連得到這台主機的人開放，沒有密碼保護。正式環境請務必在 .env 設定 APP_PASSWORD。');
   }
-  // 只針對登入失敗（401）的請求計數，成功登入後的正常操作不受影響，
-  // 避免同一個 IP 短時間內一直猜密碼。
+  // 只針對登入／認證失敗（401）的請求計數，業務端點的 400/404 與成功請求皆不計數，
+  // 避免正常操作表單驗證錯誤誤觸鎖定，同時防止同一個 IP 短時間內猜密碼。
   const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 20,
     standardHeaders: true,
     legacyHeaders: false,
     skipSuccessfulRequests: true,
+    requestWasSuccessful: (_req, res) => res.statusCode !== 401,
     message: { error: '登入失敗次數過多，請稍後再試。' },
   });
   app.use(loginLimiter);
