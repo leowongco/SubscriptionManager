@@ -102,8 +102,8 @@ function ServiceFormContent({ editing, onClose, onSaved }: { editing: Service | 
   };
 
   return (
-    <form onSubmit={handleSubmit}>
-      <DialogBody className="space-y-4">
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+      <DialogBody className="max-h-[75vh] space-y-4 overflow-y-auto">
         <Field name="name">
           <FieldLabel>服務名稱</FieldLabel>
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：YouTube Premium 家庭方案" required />
@@ -157,7 +157,7 @@ function ServiceFormContent({ editing, onClose, onSaved }: { editing: Service | 
       </DialogBody>
 
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" disabled={submitting}>取消</Button>} />
+        <DialogClose render={<Button type="button" variant="outline" disabled={submitting}>取消</Button>} />
         <Button type="submit" variant="primary" disabled={submitting || !name.trim() || !basePrice}>
           {submitting ? '儲存中...' : editing ? '儲存變更' : '建立服務'}
         </Button>
@@ -302,7 +302,7 @@ export default function Services() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) setEditing(null); }}>
-        <DialogContent frame={false} closeLabel="關閉對話框" className="w-[480px]">
+        <DialogContent frame={false} closeLabel="關閉對話框" className="w-full max-w-[480px]">
           <DialogHeader>
             <DialogTitle>{editing ? '編輯服務定價' : '新增訂閱服務'}</DialogTitle>
             <DialogDescription>設定服務的基準計價幣別與週期，調價範本僅作為新增訂閱時的預設值。</DialogDescription>

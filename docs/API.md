@@ -355,7 +355,7 @@ Docker Compose 部署預設對外埠為 `28174`（視 `.env` 的 `PANEL_APP_PORT
 
 ### DELETE /api/subscriptions?id={uuid}
 
-刪除訂閱關係。若仍有成員關聯到此訂閱會回傳 `400` 阻擋。
+刪除訂閱關係（可在帳號詳情抽屜或訂閱關係對應頁觸發）。若找不到對應訂閱回傳 `404`，若仍有成員關聯到此訂閱會回傳 `400` 阻擋；刪除成功會寫入包含 `group_name` 的審計日誌。
 
 ---
 
@@ -397,7 +397,7 @@ Docker Compose 部署預設對外埠為 `28174`（視 `.env` 的 `PANEL_APP_PORT
 
 ### PUT /api/members
 
-更新成員資訊（必填 `id`、`email`）。若請求體包含 `payment_status`，會同步更新進行中帳單週期的 `member_payments` 狀態。
+更新成員資訊（必填 `id`、`email`，後端會自動對 `email` 進行 `trim()` 並驗證非空，否則回傳 `400`）。若請求體包含 `payment_status`，會同步更新進行中帳單週期的 `member_payments` 狀態。
 
 ### DELETE /api/members?id={uuid}
 

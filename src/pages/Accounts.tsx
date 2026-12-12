@@ -338,6 +338,7 @@ export default function Accounts() {
                     setDetailTarget(null);
                     setAdjustTarget(acc);
                 }}
+                onSubscriptionDeleted={loadData}
             />
         </div>
     );

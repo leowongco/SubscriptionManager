@@ -46,7 +46,7 @@ const frame = [
   '[:where(&)]:h-64 [:where(&)]:w-full [:where(&)]:rounded-xs *:size-full',
   'outline-ring has-[.recharts-surface:focus-visible]:outline-3 [&_.recharts-surface]:outline-none',
   '[&_.recharts-cartesian-grid_line]:stroke-border',
-  '[&_.recharts-cartesian-axis-tick-value]:fill-foreground-muted [&_.recharts-cartesian-axis-tick-value]:text-xs',
+  '[&_.recharts-cartesian-axis-tick-value]:fill-foreground-muted [&_.recharts-cartesian-axis-tick-value]:font-mono [&_.recharts-cartesian-axis-tick-value]:text-xs [&_.recharts-cartesian-axis-tick-value]:tabular-nums',
   '[&_.recharts-cartesian-axis-line]:stroke-border [&_.recharts-cartesian-axis-tick-line]:stroke-border',
   '[&_.recharts-reference-line-line]:stroke-foreground-subtle',
   '[&_.recharts-tooltip-cursor]:fill-background-muted',

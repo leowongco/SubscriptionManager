@@ -94,7 +94,7 @@ export function AccountUpsertDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent frame={false} className="max-w-md" closeLabel="關閉對話框">
+            <DialogContent frame={false} className="w-full max-w-[448px]" closeLabel="關閉對話框">
                 <DialogHeader>
                     <DialogTitle>{isEdit ? '編輯儲值帳號' : '新增儲值帳號'}</DialogTitle>
                     <DialogDescription>
@@ -102,8 +102,8 @@ export function AccountUpsertDialog({
                     </DialogDescription>
                 </DialogHeader>
 
-                <form onSubmit={handleSubmit}>
-                    <DialogBody className="space-y-4">
+                <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+                    <DialogBody className="max-h-[75vh] space-y-4 overflow-y-auto">
                         <Field name="account_type">
                             <FieldLabel>帳號類型</FieldLabel>
                             <ButtonGroup size="sm" className="w-full">

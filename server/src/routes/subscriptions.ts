@@ -122,6 +122,7 @@ subscriptionsRouter.delete('/', (req, res) => {
   if (!id) return res.status(400).json({ error: 'Missing ID' });
 
   const existing = db.prepare('SELECT * FROM subscriptions WHERE id = ?').get(id) as any;
+  if (!existing) return res.status(404).json({ error: '找不到對應的訂閱項目' });
 
   const memberCount = (db.prepare('SELECT COUNT(*) as c FROM members WHERE subscription_id = ?').get(id) as any).c;
   if (memberCount > 0) {
@@ -130,17 +131,19 @@ subscriptionsRouter.delete('/', (req, res) => {
 
   db.prepare('DELETE FROM subscriptions WHERE id = ?').run(id);
 
-  if (existing) {
-    logAudit({
-      actionType: 'subscription_remove',
-      entityType: 'subscription',
-      entityId: id,
-      oldValue: { account_id: existing.account_id, service_id: existing.service_id },
-      reason: 'Subscription removed',
-      ipAddress: getClientIP(req),
-      userAgent: getUserAgent(req),
-    });
-  }
+  logAudit({
+    actionType: 'subscription_remove',
+    entityType: 'subscription',
+    entityId: id,
+    oldValue: {
+      account_id: existing.account_id,
+      service_id: existing.service_id,
+      group_name: existing.group_name,
+    },
+    reason: 'Subscription removed',
+    ipAddress: getClientIP(req),
+    userAgent: getUserAgent(req),
+  });
 
   res.json({ message: 'Subscription removed successfully' });
 });
