@@ -239,7 +239,7 @@ export default function Recharge() {
                   <Textarea rows={2} value={giftCard} onChange={(e) => setGiftCard(e.target.value)} placeholder="輸入禮品卡兌換碼或補充備註..." className="font-mono text-xs" />
                 </Field>
               </div>
-              <CardFooter className="justify-between border-t border-border p-5">
+              <CardFooter className="flex-wrap justify-between gap-2 border-t border-border p-5">
                 <span className="font-mono text-xs text-foreground-muted tabular-nums">已選 {selectedAccountIds.length} 個帳號</span>
                 <Button type="submit" variant="primary" disabled={isProcessing || selectedAccountIds.length === 0}>
                   <CreditCard size={16} strokeWidth={1.5} data-icon="start" />
@@ -312,7 +312,7 @@ export default function Recharge() {
         )}
 
         {totalPages > 1 && (
-          <CardFooter className="justify-between border-t border-border px-5 py-3">
+          <CardFooter className="flex-wrap justify-between gap-2 border-t border-border px-5 py-3">
             <span className="font-mono text-xs text-foreground-muted tabular-nums">第 {currentPage} / {totalPages} 頁</span>
             <div className="flex items-center gap-2">
               <Button type="button" variant="outline" size="icon-sm" aria-label="上一頁" disabled={currentPage <= 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}>

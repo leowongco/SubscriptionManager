@@ -87,11 +87,11 @@ function AccountFormContent({
   };
 
   return (
-    <form onSubmit={handleSubmit}>
-      <DialogBody className="space-y-4">
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+      <DialogBody className="max-h-[75vh] space-y-4 overflow-y-auto">
         <div className="space-y-1.5">
           <span className="text-sm font-medium text-foreground">帳號類型</span>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {ACCOUNT_TYPES.map((t) => {
               const Icon = t.icon;
               return (
@@ -196,7 +196,7 @@ function AccountFormContent({
       </DialogBody>
 
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" disabled={submitting}>取消</Button>} />
+        <DialogClose render={<Button type="button" variant="outline" disabled={submitting}>取消</Button>} />
         <Button type="submit" variant="primary" disabled={submitting || !appleId.trim()}>
           {submitting ? '儲存中...' : isEditing ? '儲存變更' : '建立帳號'}
         </Button>
@@ -215,7 +215,7 @@ export function AccountFormDialog({
   const isEditing = Boolean(editingAccount);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent frame={false} closeLabel="關閉對話框" className="w-[480px]">
+      <DialogContent frame={false} closeLabel="關閉對話框" className="w-full max-w-[480px]">
         <DialogHeader>
           <DialogTitle>{isEditing ? '編輯儲值帳號' : '新增儲值帳號'}</DialogTitle>
           <DialogDescription>

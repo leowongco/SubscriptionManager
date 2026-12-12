@@ -120,8 +120,8 @@ export function AccountsTable({
                                         </span>
                                     )}
                                 </TableCell>
-                                <TableCell>
-                                    <div className="flex items-center justify-end gap-1">
+                                <TableCell className="whitespace-nowrap">
+                                    <div className="flex shrink-0 items-center justify-end gap-1 whitespace-nowrap">
                                         <Button
                                             variant="outline"
                                             size="sm"

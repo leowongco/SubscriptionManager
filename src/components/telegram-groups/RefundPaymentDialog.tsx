@@ -78,7 +78,7 @@ export default function RefundPaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent frame={false} className="w-md max-w-full">
+      <DialogContent frame={false} className="w-full max-w-[448px]">
         <DialogHeader>
           <DialogTitle>登記成員退款</DialogTitle>
           <DialogDescription>
@@ -87,7 +87,7 @@ export default function RefundPaymentDialog({
         </DialogHeader>
 
         <Form onFormSubmit={handleSubmit} className="flex min-h-0 flex-col">
-          <DialogBody className="flex flex-col gap-4 pb-2">
+          <DialogBody className="flex max-h-[75vh] flex-col gap-4 overflow-y-auto pb-2">
             {payment && (
               <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-background-subtle p-3 text-sm">
                 <div className="flex items-center justify-between gap-2">
@@ -134,7 +134,7 @@ export default function RefundPaymentDialog({
           </DialogBody>
 
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" disabled={saving}>取消</Button>} />
+            <DialogClose render={<Button type="button" variant="outline" disabled={saving}>取消</Button>} />
             <Button type="submit" variant="destructive" disabled={saving || !payment}>
               {saving && <Spinner currentColor data-icon="start" />}
               確認退款

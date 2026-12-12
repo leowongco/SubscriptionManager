@@ -39,3 +39,6 @@ server/public
 
 # Local Antigravity skills (keep .agents/rules/ tracked)
 .agents/skills/
+
+# Local Gemini task workspace
+.gemini-task/

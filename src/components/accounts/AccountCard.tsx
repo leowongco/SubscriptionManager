@@ -175,7 +175,7 @@ export function AccountCard({
                 </div>
 
                 {/* 操作列 */}
-                <div className="flex items-center gap-1.5 border-t border-border-muted pt-3">
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border-muted pt-3">
                     <Button
                         variant="outline"
                         size="sm"

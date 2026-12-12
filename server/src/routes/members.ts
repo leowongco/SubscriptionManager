@@ -122,7 +122,8 @@ membersRouter.put('/', (req, res) => {
 
   const existing = db.prepare('SELECT * FROM members WHERE id = ?').get(id) as any;
   if (!existing) return res.status(404).json({ error: 'Member not found' });
-  if (!body.email) return res.status(400).json({ error: '缺少必填字段: email' });
+  const email = typeof body.email === 'string' ? body.email.trim() : '';
+  if (!email) return res.status(400).json({ error: '缺少必填字段: email' });
 
   if (body.subscription_id !== undefined && body.subscription_id !== null) {
     const sub = db.prepare('SELECT id FROM subscriptions WHERE id = ?').get(body.subscription_id);
@@ -138,7 +139,7 @@ membersRouter.put('/', (req, res) => {
   const tx = db.transaction(() => {
     db.prepare(
       'UPDATE members SET subscription_id = ?, email = ?, payment_status = ?, memo = ? WHERE id = ?'
-    ).run(nextSubscriptionId, body.email, nextPaymentStatus, nextMemo, id);
+    ).run(nextSubscriptionId, email, nextPaymentStatus, nextMemo, id);
 
     // 若有傳入 payment_status，同步更新進行中帳單週期的 member_payments，維持雙向一致
     if (hasPaymentStatus) {
@@ -158,7 +159,7 @@ membersRouter.put('/', (req, res) => {
     entityType: 'member',
     entityId: id,
     oldValue: { subscription_id: existing.subscription_id, email: existing.email, payment_status: existing.payment_status },
-    newValue: { subscription_id: nextSubscriptionId, email: body.email, payment_status: nextPaymentStatus },
+    newValue: { subscription_id: nextSubscriptionId, email, payment_status: nextPaymentStatus },
     reason: 'Member updated',
     ipAddress: getClientIP(req),
     userAgent: getUserAgent(req),

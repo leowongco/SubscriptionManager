@@ -21,7 +21,7 @@ export function BalanceTrendChart({ data, loading }: BalanceTrendChartProps) {
 
     return (
         <Card className="h-full">
-            <CardHeader className="flex-row items-start justify-between gap-4 pb-2">
+            <CardHeader className="flex-col gap-2 pb-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <CardTitle render={<h2 />} className="text-base font-semibold">
                         過去六個月總餘額走勢
@@ -31,7 +31,7 @@ export function BalanceTrendChart({ data, loading }: BalanceTrendChartProps) {
                     </CardDescription>
                 </div>
                 {latestPoint && (
-                    <div className="text-end">
+                    <div className="sm:text-end">
                         <p className="font-mono text-sm font-semibold tabular-nums text-foreground-intense">
                             {formatCurrency(latestPoint.balance, 'HKD')}
                         </p>

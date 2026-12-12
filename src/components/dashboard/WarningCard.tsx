@@ -36,7 +36,7 @@ export function WarningCard({ item }: WarningCardProps) {
                 </Badge>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 border-t border-border-muted pt-2.5 text-xs">
+            <div className="grid grid-cols-1 gap-2 border-t border-border-muted pt-2.5 text-xs sm:grid-cols-2">
                 <div>
                     <span className="text-foreground-muted">當前餘額</span>
                     <p

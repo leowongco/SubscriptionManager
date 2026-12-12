@@ -199,7 +199,7 @@ export default function TelegramGroups() {
               setCycleFilter(next[next.length - 1] as CycleFilter);
             }
           }}
-          className="rounded-lg border border-border bg-background-subtle p-1"
+          className="flex flex-wrap rounded-lg border border-border bg-background-subtle p-1"
         >
           {CYCLE_FILTER_OPTIONS.map((option) => (
             <Toggle

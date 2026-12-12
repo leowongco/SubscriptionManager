@@ -124,7 +124,7 @@ function MemberRow({
   const isBound = Boolean(member.telegram_chat_id);
 
   return (
-    <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-2 transition-colors hover:border-border-strong">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-2 transition-colors hover:border-border-strong">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <Button
           variant="ghost"
@@ -144,7 +144,7 @@ function MemberRow({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="ms-auto flex shrink-0 items-center gap-0.5">
         <Button variant="ghost" size="icon-sm" aria-label={`編輯成員 ${member.email}`} onClick={() => onEdit(member)}>
           <Pencil size={13} strokeWidth={1.5} />
         </Button>
@@ -224,7 +224,7 @@ export function AccountMappingCard({
             className="h-auto shrink-0 flex-col items-end gap-0.5 px-3 py-1.5"
           >
             <span className="flex items-center gap-1 text-xs font-normal text-foreground-muted">
-              <SlidersHorizontal size={12} strokeWidth={1.5} />
+              <SlidersHorizontal size={12} strokeWidth={1.5} data-icon="start" />
               <span className="font-mono">{accountCurrency}</span>
             </span>
             <span className={`font-mono text-base font-semibold tabular-nums ${account.balance < 0 ? 'text-error-emphasis' : 'text-foreground-intense'}`}>
@@ -256,7 +256,7 @@ export function AccountMappingCard({
 
             return (
               <section key={sub.id} className={idx === 0 ? 'pb-4' : 'py-4 last:pb-0'}>
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <h3 className="text-sm font-semibold text-foreground-intense">{sub.service_name}</h3>
@@ -267,7 +267,7 @@ export function AccountMappingCard({
                       {formatCurrency(effectivePrice, sub.currency)} / {sub.cycle === 'yearly' ? '年' : '月'} · {formatDeductionCycleText(sub)}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="ms-auto flex shrink-0 items-center gap-1">
                     <Button variant="ghost" size="icon-sm" aria-label={`編輯 ${sub.service_name} 訂閱`} onClick={() => onEditSubscription(account, sub)}>
                       <Pencil size={14} strokeWidth={1.5} />
                     </Button>
@@ -334,7 +334,7 @@ export function AccountMappingCard({
       </div>
 
       <Separator />
-      <CardFooter className="justify-between bg-background-subtle px-5 py-3">
+      <CardFooter className="flex-wrap justify-between gap-2 bg-background-subtle px-5 py-3">
         <Button variant="outline" size="sm" onClick={() => onEditAccount(account)}>
           <Pencil size={14} strokeWidth={1.5} data-icon="start" />
           編輯帳號

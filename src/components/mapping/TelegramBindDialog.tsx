@@ -30,7 +30,7 @@ export function TelegramBindDialog({
 }: TelegramBindDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent frame={false} closeLabel="關閉對話框" className="w-[460px]">
+      <DialogContent frame={false} closeLabel="關閉對話框" className="w-full max-w-[460px]">
         <DialogHeader>
           <DialogTitle>Telegram 個人綁定連結</DialogTitle>
           <DialogDescription>
@@ -43,7 +43,7 @@ export function TelegramBindDialog({
         </DialogHeader>
 
         <DialogBody className="space-y-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <Input
               readOnly
               value={bindUrl}

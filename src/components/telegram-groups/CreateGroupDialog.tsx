@@ -100,7 +100,7 @@ export default function CreateGroupDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent frame={false} className="w-lg max-w-full">
+      <DialogContent frame={false} className="w-full max-w-[512px]">
         <DialogHeader>
           <DialogTitle>{editingGroup ? '編輯群組' : '新增 Telegram 群組'}</DialogTitle>
           <DialogDescription>
@@ -109,7 +109,7 @@ export default function CreateGroupDialog({
         </DialogHeader>
 
         <Form onFormSubmit={handleFormSubmit} className="flex min-h-0 flex-col">
-          <DialogBody className="flex flex-col gap-4 overflow-y-auto pb-2">
+          <DialogBody className="flex max-h-[75vh] flex-col gap-4 overflow-y-auto pb-2">
             <Field name="name">
               <FieldLabel>
                 群組名稱 <span className="text-error-emphasis">*</span>
@@ -208,7 +208,7 @@ export default function CreateGroupDialog({
           </DialogBody>
 
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" disabled={loading}>取消</Button>} />
+            <DialogClose render={<Button type="button" variant="outline" disabled={loading}>取消</Button>} />
             <Button type="submit" disabled={loading || !name.trim() || !startDate}>
               {loading && <Spinner currentColor data-icon="start" />}
               {editingGroup ? '儲存變更' : '新增群組'}

@@ -110,14 +110,14 @@ export default function BillingCycleCard({
       </div>
 
       {/* 金額摘要 */}
-      <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-background-subtle p-3">
+      <div className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-background-subtle p-3 sm:grid-cols-2">
         <div>
           <p className="text-xs text-foreground-muted">每人應繳</p>
           <p className="mt-0.5 font-mono tabular-nums text-base font-semibold text-foreground-intense">
             {cycle.amount_per_member.toFixed(2)}
           </p>
         </div>
-        <div className="text-end">
+        <div className="sm:text-end">
           <p className="text-xs text-foreground-muted">應收總額</p>
           <p className="mt-0.5 font-mono tabular-nums text-base font-semibold text-foreground-intense">
             {totalAmount.toFixed(2)}
@@ -169,7 +169,7 @@ export default function BillingCycleCard({
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-foreground-muted">
-                成員付款狀態 ({memberPayments.length})
+                成員付款狀態 (<span className="font-mono tabular-nums">{memberPayments.length}</span>)
               </span>
               {hasMore && (
                 <Button
@@ -186,7 +186,7 @@ export default function BillingCycleCard({
                   ) : (
                     <>
                       <ChevronDown size={14} strokeWidth={1.5} data-icon="start" />
-                      展開全部 {memberPayments.length} 位成員
+                      展開全部 <span className="font-mono tabular-nums">{memberPayments.length}</span> 位成員
                     </>
                   )}
                 </Button>

@@ -95,7 +95,7 @@ export default function RechargePreview({
             <AlertTitle>幣別不一致，無法執行批次加值</AlertTitle>
             <AlertDescription>
               本次選取包含不同地區貨幣：
-              <span className="font-mono font-medium">
+              <span className="font-mono font-medium tabular-nums">
                 {distinctCurrencies
                   .map(([code, count]) => `${code} (${count})`)
                   .join('、')}

@@ -11,9 +11,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@appica/ui-react/dialog';
-import { Field, FieldLabel } from '@appica/ui-react/field';
+import { Field, FieldError, FieldLabel } from '@appica/ui-react/field';
 import { Input } from '@appica/ui-react/input';
+import { Spinner } from '@appica/ui-react/spinner';
 import type { MappingMember, MappingSubscription } from './AccountMappingCard';
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface MemberFormDialogProps {
   open: boolean;
@@ -38,20 +41,32 @@ function MemberFormContent({
   const [email, setEmail] = useState(editingMember?.email || '');
   const [memo, setMemo] = useState(editingMember?.memo || '');
   const [isPaid, setIsPaid] = useState(Boolean(editingMember?.payment_status));
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const isEditing = Boolean(editingMember);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!subscription || !email.trim()) return;
+    if (!subscription) return;
 
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setEmailError('請輸入成員電子郵件');
+      return;
+    }
+    if (!EMAIL_PATTERN.test(trimmedEmail)) {
+      setEmailError('請輸入有效的電子郵件格式（例如 name@example.com）');
+      return;
+    }
+
+    setEmailError(null);
     setSubmitting(true);
     try {
       await onSubmit({
         ...(editingMember ? { id: editingMember.id } : {}),
         subscription_id: subscription.id,
-        email: email.trim(),
+        email: trimmedEmail,
         memo: memo.trim() || null,
         payment_status: isPaid ? 1 : 0,
       });
@@ -62,17 +77,23 @@ function MemberFormContent({
   };
 
   return (
-    <form onSubmit={handleSubmit}>
-      <DialogBody className="space-y-4">
-        <Field name="email">
-          <FieldLabel>電子郵件 / 成員代號</FieldLabel>
+    <form onSubmit={handleSubmit} noValidate className="flex min-h-0 flex-col">
+      <DialogBody className="max-h-[75vh] space-y-4 overflow-y-auto">
+        <Field name="email" invalid={Boolean(emailError)}>
+          <FieldLabel>電子郵件</FieldLabel>
           <Input
+            type="email"
+            autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (emailError) setEmailError(null);
+            }}
             placeholder="member@example.com"
             required
             className="font-mono"
           />
+          {emailError && <FieldError>{emailError}</FieldError>}
         </Field>
 
         <Field name="memo">
@@ -96,9 +117,10 @@ function MemberFormContent({
       </DialogBody>
 
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" disabled={submitting}>取消</Button>} />
+        <DialogClose render={<Button type="button" variant="outline" disabled={submitting}>取消</Button>} />
         <Button type="submit" variant="primary" disabled={submitting || !email.trim()}>
-          {submitting ? '儲存中...' : isEditing ? '儲存變更' : '新增成員'}
+          {submitting && <Spinner currentColor data-icon="start" />}
+          {submitting ? '儲存中' : isEditing ? '儲存變更' : '新增成員'}
         </Button>
       </DialogFooter>
     </form>
@@ -114,7 +136,7 @@ export function MemberFormDialog({
 }: MemberFormDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent frame={false} closeLabel="關閉對話框" className="w-[420px]">
+      <DialogContent frame={false} closeLabel="關閉對話框" className="w-full max-w-[420px]">
         <DialogHeader>
           <DialogTitle>{editingMember ? '編輯分攤成員' : '新增分攤成員'}</DialogTitle>
           <DialogDescription>

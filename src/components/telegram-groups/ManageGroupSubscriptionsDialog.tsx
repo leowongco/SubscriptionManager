@@ -132,7 +132,7 @@ export default function ManageGroupSubscriptionsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent frame={false} className="w-lg max-w-full">
+      <DialogContent frame={false} className="w-full max-w-[512px]">
         <DialogHeader>
           <DialogTitle>管理關聯訂閱</DialogTitle>
           <DialogDescription>
@@ -202,8 +202,8 @@ export default function ManageGroupSubscriptionsDialog({
         </DialogBody>
 
         <DialogFooter>
-          <DialogClose render={<Button variant="outline" disabled={saving}>取消</Button>} />
-          <Button onClick={handleSave} disabled={loading || saving}>
+          <DialogClose render={<Button type="button" variant="outline" disabled={saving}>取消</Button>} />
+          <Button type="button" onClick={handleSave} disabled={loading || saving}>
             {saving && <Spinner currentColor data-icon="start" />}
             儲存變更
           </Button>

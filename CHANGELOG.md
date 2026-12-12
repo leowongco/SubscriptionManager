@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-12
+
+### Added
+- **帳號詳情抽屜支援刪除訂閱項目**：於 [`AccountDetailDrawer.tsx`](src/components/accounts/AccountDetailDrawer.tsx) 的關聯訂閱清單新增刪除按鈕與 `AlertDialog` 確認彈窗；後端 `DELETE /api/subscriptions` 補齊 `404` 不存在檢查並於審計日誌記錄 `group_name`（底下仍有成員時維持 `400` 阻擋）
+- **分攤成員電郵編輯與驗證**：支援於訂閱關係管理介面直接編輯子用戶／分攤成員電郵（[`MemberFormDialog.tsx`](src/components/mapping/MemberFormDialog.tsx)、[`AccountMappingCard.tsx`](src/components/mapping/AccountMappingCard.tsx)），並於前後端補齊空白裁切與必填格式驗證
+
+### Changed
+- **全站 Unslop + Appica UI 規範修補**：統一各頁面、抽屜與表單對話框的 Appica UI 元件樣式與互動規格，消除多餘視覺雜訊並提升資訊層級一致性
+- **手機／平板／電腦多裝置響應式優化**：優化帳號列表、訂閱對應卡片、禮品卡加值流程、服務定價與 Telegram 群組介面於行動裝置、平板與桌面斷點下的排版與操作體驗
+
 ## [1.5.0] - 2026-12-11
 
 ### Added

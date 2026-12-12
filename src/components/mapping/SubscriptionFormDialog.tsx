@@ -151,8 +151,8 @@ function SubscriptionFormContent({
   };
 
   return (
-    <form onSubmit={handleSubmit}>
-      <DialogBody className="max-h-[68vh] space-y-4 overflow-y-auto">
+    <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+      <DialogBody className="max-h-[75vh] space-y-4 overflow-y-auto">
         {!isEditing && compatibleServices.length === 0 && (
           <Alert variant="warning">
             <AlertIcon>
@@ -172,8 +172,10 @@ function SubscriptionFormContent({
               <div className="flex h-9 items-center rounded-md border border-border bg-background-muted px-3 text-sm text-foreground">
                 <span className="truncate">
                   {editingSubscription.service_name}（
-                  {formatCurrency(editingSubscription.base_price, editingSubscription.currency)}/
-                  {editingSubscription.cycle === 'yearly' ? '年' : '月'}）
+                  <span className="font-mono tabular-nums">
+                    {formatCurrency(editingSubscription.base_price, editingSubscription.currency)}
+                  </span>
+                  /{editingSubscription.cycle === 'yearly' ? '年' : '月'}）
                 </span>
               </div>
             </div>
@@ -293,7 +295,7 @@ function SubscriptionFormContent({
       </DialogBody>
 
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" disabled={submitting}>取消</Button>} />
+        <DialogClose render={<Button type="button" variant="outline" disabled={submitting}>取消</Button>} />
         <Button
           type="submit"
           variant="primary"
@@ -323,7 +325,7 @@ export function SubscriptionFormDialog({
   const accountCurrency = account?.currency || 'HKD';
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent frame={false} closeLabel="關閉對話框" className="w-[540px]">
+      <DialogContent frame={false} closeLabel="關閉對話框" className="w-full max-w-[540px]">
         <DialogHeader>
           <DialogTitle>{editingSubscription ? '編輯訂閱設定' : '新增帳號訂閱'}</DialogTitle>
           <DialogDescription>

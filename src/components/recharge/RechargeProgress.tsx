@@ -77,7 +77,7 @@ export default function RechargeProgress({
           </Progress>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-3">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="rounded-lg border border-border bg-background p-3 text-center">
             <p className="text-xs text-foreground-muted">總筆數</p>
             <p className="mt-1 font-mono text-xl font-semibold text-foreground-intense tabular-nums">

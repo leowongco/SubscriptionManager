@@ -96,7 +96,7 @@ export function BalanceAdjustDialog({
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent frame={false} className="max-w-md" closeLabel="關閉對話框">
+            <DialogContent frame={false} className="w-full max-w-[448px]" closeLabel="關閉對話框">
                 <DialogHeader>
                     <DialogTitle>調整帳號餘額</DialogTitle>
                     <DialogDescription>
@@ -104,8 +104,8 @@ export function BalanceAdjustDialog({
                     </DialogDescription>
                 </DialogHeader>
 
-                <form onSubmit={handleSubmit}>
-                    <DialogBody className="space-y-4">
+                <form onSubmit={handleSubmit} className="flex min-h-0 flex-col">
+                    <DialogBody className="max-h-[75vh] space-y-4 overflow-y-auto">
                         {/* 帳號與當前餘額摘要 */}
                         <div className="space-y-2.5 rounded-lg border border-border bg-background-subtle p-3.5">
                             <div className="flex items-center justify-between gap-2 text-xs">
